@@ -261,6 +261,8 @@ class Focus:
         assert key=="focus"
         self.commands.append(values)
     def one_push(self): self.commands.append("af")
+    awb_available=True
+    def auto_white_balance(self): self.commands.append("awb")
     def stop(self,key): assert key=="focus"
 
 with tempfile.TemporaryDirectory() as folder:
@@ -737,3 +739,190 @@ wire.cycle()
 time.sleep(.05)
 blocked(wire.cycle, "send failed")
 print("PASS · transient and persistent UDP send failures")
+
+import errno
+def retired_socket(size):
+    raise OSError(errno.EPIPE, "socket retired")
+wire.socket.recv=retired_socket
+blocked(wire.poll, "socket interrupted")
+# Feed delayed, sampled plant positions back to the actual coordinated driver.
+from bigptz.recall_tracking import History
+from bigptz.raveneye import SONY_AXIS_MAX
+import math
+def coordinated(number, seconds=None, interrupt=None, scale=1.0, report_phase=70):
+    global s, c, peer, sony, focus, index, seq, raw, angles, pulse
+    with tempfile.TemporaryDirectory() as folder:
+        peer,sony=FakePeer(),FakeSony()
+        s=Studio(dict(args, storage=folder, marks=dict(start=0,end=4000,wide=430,tele=3800)))
+        s.c.atem=focus=Focus()
+        s.open()
+        c=s.c
+        seq=index=0
+        pulse=None
+        a,b=(93,22,0,430),(5,-1,0,2959)
+        src,dst=(a,b) if number==2 else (b,a)
+        raw=dst[3]
+        angles=list(dst[:3])
+        try:
+            packet(TALLY_ON)
+            advance(160)
+            s.dispatch('/sony/start',{'smooth':True})
+            s.dispatch(f'/presets/{number}/store',{})
+            if seconds:
+                s.dispatch('/stop',{})
+                s.dispatch(f'/presets/{number}/transition',dict(seconds=seconds))
+                advance(170)
+                s.dispatch('/sony/start',{'smooth':True})
+            angles[:]=src[:3]
+            raw=src[3]
+            advance(170)
+            h=History()
+            before=time.monotonic()
+            if number==2:
+                packet('8101043f0201ff')
+            else:
+                s.dispatch('/presets/1/recall',{})
+            assert c.testing, (c.reason,c.presets.message)
+            overlap=0
+            targets=[]
+            for i in range(3500):
+                now=time.monotonic()
+                s.checked=now
+                if i%22==0: packet('81090400ff',INQUIRY)
+                if i%100==report_phase:
+                    observed=tuple(src[k]+round(h.at(now-lag)[k]) for k,lag in enumerate((.642,.674)))
+                    s.link.axes.add(now,(*observed,0))
+                if i%10==0: peer.zoom(s.link.sid,raw)
+                if i==170 and interrupt:
+                    if interrupt=='stop': s.dispatch('/stop',{})
+                    elif interrupt=='tally': packet(TALLY_OFF)
+                    elif interrupt=='reverse': packet('8101043f0200ff')
+                    elif interrupt=='drift': s.link.axes.add(now,(src[0]+50,src[1],0))
+                s.tick()
+                if i%12==0 and (interrupt!='page' or i<100):
+                    s.dispatch('/status',{})
+                stick=s.transport.sent_stick
+                assert math.hypot(*stick)<=56.01
+                h.hold(now,(stick[0]*.483*scale,stick[1]*.489*scale))
+                if all(stick) and s.transport.zoom_direction: overlap+=1
+                if hasattr(s.transport,'zoom_target') and raw!=s.transport.zoom_target:
+                    assert abs(s.transport.zoom_target-raw)<=32
+                    raw=s.transport.zoom_target
+                    targets.append(now)
+                if not c.testing: break
+                time.sleep(.01)
+            assert not c.active and not s.transport.stick and not s.transport.zoom_direction
+            assert s.transport.zoom_schedule is None and not focus.commands
+            if interrupt:
+                assert not c.run.passed and (not c.armed or interrupt=='reverse'), c.reason
+                return
+            assert c.run.passed and c.armed,(c.reason, c.run.state, c.run.after, h.at(now),raw)
+            moving=c.run.ended-c.run.sent
+            assert overlap>200 and targets and c.run.segments==1
+            assert abs(moving-(seconds or 4.92))<.2,(moving,seconds)
+            assert max((b-a) for a,b in zip(targets[5:-6],targets[6:-5]))<.11
+            print("GLIDE",number,round(moving,2),"motion",round(now-before,2),"verified",overlap,"overlap ticks",c.run.after)
+        finally:
+            s.close()
+
+for number in (1,2): coordinated(number)
+coordinated(2,7.5)
+for fault in ('stop','tally','reverse','page','drift'): coordinated(2,interrupt=fault)
+
+with tempfile.TemporaryDirectory() as folder:
+    peer,sony=FakePeer(),FakeSony()
+    s=Studio(dict(args, storage=folder, marks=dict(start=0,end=4000,wide=430,tele=3800)))
+    s.c.atem=focus=Focus()
+    s.open()
+    c=s.c
+    seq=index=0
+    pulse=None
+    raw=1520
+    angles=[4,5,0]
+    def preview(ch, phase="start", x=.8, y=0, id="a", age=0):
+        return s.dispatch("/preview",dict(channel=ch,phase=phase,x=x,y=y,id=id*36,
+            generation=c.generation,at=time.time()*1000-age))
+    try:
+        packet(TALLY_ON)
+        advance(170)
+        blocked(lambda:preview("focus"),"camera 5")
+        s.dispatch('/sony/start',dict(smooth=True))
+        blocked(lambda:preview("zoom",age=180),"expired")
+        preview("pan_tilt",y=.5)
+        advance(4)
+        assert all(c.raven.stick)
+        preview("pan_tilt","hold",x=-.4,y=-.3)
+        assert all(x<0 for x in c.raven.stick)
+        preview("pan_tilt","end")
+        assert not c.active and c.armed and not c.raven.stick
+        blocked(lambda:preview("pan_tilt","hold"),"ended")
+        preview("zoom")
+        for _ in range(6):
+            advance(4)
+            preview("zoom","hold")
+        assert c.raven.zoom_target>1520 and not focus.commands
+        preview("zoom","end")
+        target=c.raven.zoom_target
+        advance(28)
+        preview("focus",x=-1)
+        advance(7)
+        preview("focus","hold",x=-.5)
+        assert len(focus.commands)==2 and focus.commands[0][0]<focus.commands[1][0]<0
+        advance(16)
+        assert not c.active and c.armed and not c.preview and c.raven.zoom_target==target
+        preview("af")
+        focus.awb_available=False
+        blocked(lambda:preview("awb"),"unavailable")
+        focus.awb_available=True
+        preview("awb")
+        blocked(lambda:preview("awb"),"busy")
+        assert focus.commands[-2:]==["af","awb"] and c.raven.zoom_target==target
+        preview("pan_tilt")
+        advance(4)
+        packet(motion)
+        assert c.owner=="sony" and c.armed and c.raven.stick and not c.preview
+        preview("pan_tilt","end")
+        assert c.owner=="sony"
+        packet("8101060102020303ff")
+        assert not c.active
+        preview("pan_tilt")
+        advance(15)
+        assert not c.active and not c.preview and c.armed
+        preview("pan_tilt")
+        s.dispatch("/stop",{})
+        blocked(lambda:preview("pan_tilt","hold"),"camera 5")
+        assert not c.armed and not c.active and not c.raven.stick
+    finally:
+        s.close()
+print("PASS · drag, reversal, preview zoom and focus routing, AF and AWB, loss, stop and Sony takeover")
+
+# An SDK return value must authorize the camera-specific path. Use an in-memory pipe.
+from bigptz.adapters import Atem
+from types import SimpleNamespace
+from io import BytesIO
+a=Atem({"atem_input":6})
+a.proc=SimpleNamespace(stdin=BytesIO(), poll=lambda:None)
+a.ready=True
+blocked(lambda:a.white_card('x'),'unavailable')
+a.card_available=True
+a.white_card('x')
+a.lines.put(b'PAIR 3960 0')
+a.health()
+assert a.card_sample[:3]==('x',3960,0)
+blocked(lambda:a.white_card('other',[3900,1]),'again')
+blocked(lambda:a.white_card('x',[4600,0]),'bounds')
+blocked(lambda:a.white_card('x',[3960,9]),'bounds')
+a.white_card('x',[3900,1])
+assert a.proc.stdin.getvalue().splitlines()==[b'READ_WB',b'CARD 3960 0 3900 1']
+a.lines.put(b'REFUSED')
+a.health()
+assert a.last['refused'] and a.ready and not a.card_sample
+a.white_card('y')
+a.lines.put(b'PAIR 3840 3')
+a.health()
+time.sleep(1)
+a.white_card('y',[3980,1])
+a.lines.put(b'ACCEPTED')
+a.health()
+assert a.last['sdk_accepted'] and a.pending is None
+print('PASS · card reading, mismatched id, bounded proposal, stale settings, SDK refusal and receipt')

@@ -1,4 +1,4 @@
-"""Offline, causal pan/tilt tracking in relative raw units. No device interface.
+"""Causal pan/tilt tracking in relative raw units. No device interface.
 
 A feedback report is compared to the integral of the *held* earlier inputs.
 This anticipates travel after the reading. No future samples, fixture gains,
@@ -62,7 +62,7 @@ class Sweep:
     """A single bounded numeric sweep. End and abort are both terminal.
 
     The caller supplies ticks relative to the first pan/tilt sample. The
-    return value is an integer pair for a simulated plant, never a packet.
+    return value is an integer pair for the caller, never a packet.
     """
 
     def __init__(self, move, gain, lag, *, tracking=True):

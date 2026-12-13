@@ -56,6 +56,7 @@ class Studio(Session):
         self.recovery_message = None
         self.c = c = SonyControl(cfg)
         c.live_recall = True
+        c.smooth_recall = True
         c.presets = Presets(folder / "sony-presets.json", data["identity"])
         c.tuning.update(pan_curve="firm_stop", tilt_curve="firm_stop", focus_response="firm_stop")
         self.drive = folder / "drive.json"
@@ -257,6 +258,17 @@ class Studio(Session):
             if self.opening:
                 self.offline("Reconnect cancelled")
             return {"armed": False}
+        if path == "/preview":
+            if body.get("phase") != "end" and (
+                self.recovery or self.reopen_at is not None or self.failed.is_set()
+                or self.link.tx_gap_until is not None
+                or type(body.get("at")) not in (int, float)
+                or not abs(time.time() - body["at"] / 1000) < .155
+            ):
+                c.preview_release(body.get("id"))
+                raise Unavailable("Preview request expired. Release and try again.")
+            c.preview_action(body, self.rx.tally is True)
+            return {"accepted": True}
         if path == "/status":
             # Only a healthy attended Studio session renews the arm window.
             # Never extend a jog, a verification run or a controller lease.
@@ -303,6 +315,7 @@ class Studio(Session):
             c.start_session(self.rx)
             self.recovery_message = None
             c.prior_ok = body.get("same_mount") is True
+            c.smooth_recall = body.get("smooth") is True
             return {"armed": c.armed}
         if m := re.fullmatch(
             r"/presets/([0-9]{1,3})/(guide|zoom-stop|store|transition|recall)", path
@@ -406,7 +419,7 @@ def serve():
             if path == "/status":
                 last = received
             try:
-                if path != "/stop" and (
+                if path != "/stop" and not (path == "/preview" and msg["body"].get("phase") == "end") and (
                     time.monotonic() - received > 0.25 or abs(time.time() - msg["at"] / 1000) > 0.65
                 ):
                     raise Unavailable("Request expired.")

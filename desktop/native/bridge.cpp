@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
     if (sw->QueryInterface(IID_IBMDSwitcherCameraControl, cc.out()) != S_OK) return 7;
     SdkRef<IBMDSwitcherInputIterator> it;
     if (sw->CreateIterator(IID_IBMDSwitcherInputIterator, it.out()) != S_OK) return 8;
-    bool allowed = false, onePush = false;
+    bool allowed = false, onePush = false, whiteBalance = false;
     for (;;) {
         SdkRef<IBMDSwitcherInput> item;
         if (it->Next(&item.p) != S_OK || !item.p) break;
@@ -127,12 +127,27 @@ int main(int argc, char **argv) {
         if (id == target && hdmi && focus) {
             allowed = true;
             onePush = af;
+            // Pocket Cinema Camera protocol, Video 1.3. Void trigger only.
+            BMDSwitcherCameraControlParameterType wbType{};
+            uint32_t wbCount = 0;
+            whiteBalance = cc->GetParameterInfo(target, 1, 3, &wbType, &wbCount) == S_OK
+                && wbType == bmdSwitcherCameraControlParameterTypeVoidBool && wbCount == 0;
         }
     }
     if (!allowed) { std::cerr << "HDMI destination or SDK focus unavailable\n"; return 9; }
     SdkRef<Lost> lost{new Lost};
     if (sw->AddCallback(lost.p) != S_OK) return 10;
-    std::cout << "READY " << target << (onePush ? " AF" : "") << std::endl;
+    BMDSwitcherCameraControlParameterType pairType{};
+    uint32_t pairCount = 0;
+    auto readPair = [&](int16_t* values) {
+        uint32_t count = 2;
+        return cc->GetInt16s(target, 1, 2, &count, values) == S_OK && count == 2
+            && values[0] >= 2500 && values[0] <= 10000 && std::abs(values[1]) <= 50;
+    };
+    int16_t current[2]{};
+    bool card = !whiteBalance && cc->GetParameterInfo(target, 1, 2, &pairType, &pairCount) == S_OK
+        && pairType == bmdSwitcherCameraControlParameterTypeSigned16Bit && pairCount == 2 && readPair(current);
+    std::cout << "READY " << target << (onePush ? " AF" : "") << (whiteBalance ? " AWB" : card ? " CARD" : "") << std::endl;
     if (mode == "inspect") { sw->RemoveCallback(lost.p); return 0; }
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -140,6 +155,29 @@ int main(int argc, char **argv) {
             // Instantaneous autofocus has no payload. No mode or camera changes.
             if (cc->SetFlags(target, 0, 1, 0, nullptr) != S_OK) return 14;
             std::cout << "ACCEPTED" << std::endl;
+            continue;
+        }
+        if (line == "AUTO_WB" && whiteBalance) {
+            if (cc->SetFlags(target, 1, 3, 0, nullptr) != S_OK) return 15;
+            std::cout << "ACCEPTED" << std::endl;
+            continue;
+        }
+        if (card && line == "READ_WB") {
+            if (readPair(current))
+                std::cout << "PAIR " << current[0] << " " << current[1] << std::endl;
+            else std::cout << "REFUSED" << std::endl;
+            continue;
+        }
+        if (card && line.rfind("CARD ",0)==0) {
+            std::istringstream args(line.substr(5));
+            int16_t previous[2]{}, next[2]{};
+            std::string unused;
+            bool allowed = (args >> previous[0] >> previous[1] >> next[0] >> next[1])
+                && !(args >> unused) && next[0] >= 2500 && next[0] <= 10000 && std::abs(next[1]) <= 50
+                && readPair(current) && previous[0] == current[0] && previous[1] == current[1]
+                && std::abs(next[0]-current[0]) <= 600 && std::abs(next[1]-current[1]) <= 8;
+            bool sent = allowed && cc->SetInt16s(target, 1, 2, 2, next) == S_OK;
+            std::cout << (sent ? "ACCEPTED" : "REFUSED") << std::endl;
             continue;
         }
         std::istringstream input(line);

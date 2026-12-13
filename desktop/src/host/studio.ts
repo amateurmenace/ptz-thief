@@ -9,6 +9,7 @@ import {
   compatible,
   editableTime,
   command,
+  previewInput,
   preset,
   runs,
   snapshots,
@@ -49,7 +50,14 @@ function send(port: number, path: string, body: object | null, timeout: number):
       else resolve(b)
     }
     const req = request(
-      { method: image ? 'GET' : 'POST', hostname: local, port, path, headers, agent: false },
+      {
+        method: image ? 'GET' : 'POST',
+        hostname: local,
+        port,
+        path,
+        headers,
+        agent: false,
+      },
       (res) => {
         const type = res.headers['content-type']?.split(';')[0]
         const ok = res.statusCode === 200
@@ -155,7 +163,15 @@ function route(s: Status, c: Command, owned: boolean): [string, object] {
       break
     case 'arm':
       if (reason) return fault(reason)
-      return ['/sony/start', s.presets?.direct_supported ? { same_mount: true } : {}]
+      return [
+        '/sony/start',
+        s.presets?.direct_supported
+          ? {
+              same_mount: true,
+              ...(c.smooth != null ? { smooth: c.smooth } : {}),
+            }
+          : {},
+      ]
     case 'test': {
       if (reason) return fault(reason)
       const plan = testPlan(s, c.check)
@@ -199,7 +215,11 @@ function identity(s: Status) {
     s.zoom_test?.plan,
   ])
 }
-const envelope = z.strictObject({ command, stamp: z.string().uuid(), at: z.number().int() })
+const envelope = z.strictObject({
+  command,
+  stamp: z.string().uuid(),
+  at: z.number().int(),
+})
 export class Studio {
   private current?: Status
   private identity = ''
@@ -208,6 +228,7 @@ export class Studio {
   private at = 0
   private observed = false
   private owned = false
+  private gesture?: { id: string; channel: string }
   private key = ''
   private pending = false
   private starting = false
@@ -241,9 +262,11 @@ export class Studio {
     return this.key || this.starting ? this.foreground() : this.visible()
   }
   blur() {
+    if (this.gesture) void this.releaseGesture(this.gesture.id)
     if (!this.supervised()) return this.interrupt('Window supervision lost. Verify the stop.')
   }
   private reset() {
+    this.gesture = undefined
     this.owned = false
     this.key = ''
     this.serial++
@@ -254,7 +277,12 @@ export class Studio {
     this.stamp = this.identity = ''
   }
   private frame(sample: Snapshot): StudioFrame {
-    return { sample, owned: this.owned, warning: this.warning, stamp: this.stamp }
+    return {
+      sample,
+      owned: this.owned,
+      warning: this.warning,
+      stamp: this.stamp,
+    }
   }
   status() {
     return (this.read ??= this.refresh().finally(() => {
@@ -301,8 +329,7 @@ export class Studio {
   async picture(which: unknown): Promise<Uint8Array | null> {
     const id = which === 'live' ? 'live' : preset.parse(which)
     const s = this.current
-    if (this.ended || !s || !compatible(s) || Date.now() - this.at > 1150 || this.images.has(id))
-      return null
+    if (this.ended || !s || !compatible(s) || Date.now() - this.at > 1150 || this.images.has(id)) return null
     if (id === 'live') {
       if (!s.pictures?.ready || s.pictures.closed || s.route_fault) return null
     } else if (
@@ -325,7 +352,66 @@ export class Studio {
       this.images.delete(id)
     }
   }
+  private async releaseGesture(id: string): Promise<Outcome> {
+    if (this.gesture?.id !== id || !this.embedded) return {}
+    this.gesture = undefined
+    try {
+      await this.send('/preview', { id, phase: 'end' }, 300)
+      return {}
+    } catch {
+      await this.interrupt('Preview release unconfirmed. Check the rig.')
+      return { error: stopped }
+    }
+  }
+  async previewDrive(value: unknown): Promise<Outcome> {
+    const parsed = previewInput.safeParse(value)
+    if (!parsed.success || !this.embedded) return { error: 'Use the built-in bridge.' }
+    const { stamp, ...data } = parsed.data,
+      { id, phase, channel } = data
+    if (phase === 'end') return this.releaseGesture(id)
+    const s = this.current
+    const first = phase === 'start'
+    if (
+      !s ||
+      !compatible(s) ||
+      !this.owned ||
+      !s.armed ||
+      !this.foreground() ||
+      !this.visible() ||
+      this.key ||
+      this.ended ||
+      this.pending ||
+      this.stopping ||
+      this.operation ||
+      Math.abs(Date.now() - data.at) > 125 ||
+      Date.now() - this.at > 500 ||
+      Date.now() - this.lastBeat > 450 ||
+      s.route_fault ||
+      s.ronin_running ||
+      !s.raveneye_client_connected ||
+      !s.sony.activity?.virtual_tally ||
+      s.presets?.moving_to ||
+      s.pictures?.pending ||
+      s.sony_control?.held.length ||
+      (first
+        ? this.gesture || stamp !== this.stamp || !!s.owner
+        : this.gesture?.id !== id || this.gesture.channel !== channel)
+    ) {
+      await this.releaseGesture(id)
+      return { error: 'Release, check camera 5 and press again when ready.' }
+    }
+    if (first && ['pan_tilt', 'zoom', 'focus'].includes(channel)) this.gesture = { id, channel }
+    try {
+      const reply = await this.send('/preview', { ...data, generation: s.stop_generation }, 250)
+      if (JSON.parse(reply.toString()).accepted !== true) throw Error('Preview control refused.')
+      return {}
+    } catch (e) {
+      await this.releaseGesture(id)
+      return { error: message(e) }
+    }
+  }
   act(value: unknown): Promise<Outcome> {
+    if (this.gesture) return Promise.resolve({ error: 'Release preview controls first.' })
     if (this.operation) return Promise.resolve({ error: 'Finish the previous request first.' })
     return (this.operation = this.perform(value).finally(() => {
       this.operation = undefined

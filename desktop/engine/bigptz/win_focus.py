@@ -95,19 +95,22 @@ def run(address):
             call(item, inp, 2)
             item = P()
 
-        def supported(param, kind, count):
+        def supported(param, kind, count, group=0):
             k, n = U(), U()
             return call(
-                cc, camera, "GetParameterInfo", 6, 0, param, c.byref(k), c.byref(n)
+                cc, camera, "GetParameterInfo", 6, group, param, c.byref(k), c.byref(n)
             ) == 0 and (k.value, n.value) == (kind, count)
 
         if not supported(0, 0x63636670, 1):
             return
         af = supported(1, 0x63637662, 0)
-        print("READY 6 AF" if af else "READY 6", flush=True)
+        wb = supported(3, 0x63637662, 0, group=1)
+        print("READY 6" + (" AF" if af else "") + (" AWB" if wb else ""), flush=True)
         for line in sys.stdin:
             if af and line.strip() == "ONE_PUSH":
                 ok(call(cc, camera, "SetFlags", 6, 0, 1, 0, None))
+            elif wb and line.strip() == "AUTO_WB":
+                ok(call(cc, camera, "SetFlags", 6, 1, 3, 0, None))
             else:
                 delta = float(line)
                 if not math.isfinite(delta) or not 0 < abs(delta) <= 0.0625:

@@ -1,6 +1,6 @@
 # PTZ Thief · Operator guide
 
-**0.7.2 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
+**0.8.0 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
 
 ## Install
 
@@ -46,7 +46,7 @@ These specific versions match the commissioning environment. The app never updat
 
 ## Prompter and Clock
 
-Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.7.2. **Prompter** and **Clock** appear next to **Monitor**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
+Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.8.0. **Prompter** and **Clock** appear next to **Monitor**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
 
 1. Choose **Prompter**. Clear the sample, paste your own script or choose **Import .txt**. Use plain text up to 60,000 characters. Edits pause the prompter and return to the start. **Save .txt** exports a copy. To move a script from BIG Studio, save it there and import the file here.
 2. Adjust text size, reading line, speed and mirror settings. Use **Play** and **Pause**. Outside the editor, press Space to toggle playback, up or down to change speed and left or right to move between paragraphs. Word speed is an estimate. Check text orientation on the glass.

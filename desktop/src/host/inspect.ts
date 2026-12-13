@@ -53,9 +53,7 @@ export async function checkMacPath(
     } catch (e) {
       const code = Number((e as NodeJS.ErrnoException)?.code)
       if (code !== 20 && code !== 21)
-        throw Error(
-          routes[key].name + ' · Could not run the local network check. Verify the installed app.',
-        )
+        throw Error(routes[key].name + ' · Could not run the local network check. Verify the installed app.')
       if (attempt === 1) throw Error(routes[key].name + ' · ' + issue(code))
       await delay()
     }
@@ -100,11 +98,13 @@ export async function inspect(root: string, key: RouteKey, plan: Plan) {
   if (!(await drivers(root)).atem) throw Error(issue(3))
   if ((await sourceFor(peer)) !== check.source) throw Error('ATEM route changed. Check again.')
   const answer = await native(root, peer, 'inspect', '6')
-  if (!/^READY 6( AF)?$/.test(answer)) throw Error(issue(0))
+  if (!/^READY 6( AF)?( AWB| CARD)?$/.test(answer)) throw Error(issue(0))
   return (
     message +
     ' · Mini Extreme ISO G2 answered. HDMI 6 focus' +
-    (answer.endsWith(' AF') ? ' and one-push AF' : '') +
+    (answer.includes(' AF') ? ' and one-push AF' : '') +
+    (answer.includes(' CARD') ? ' and manual color control' : '') +
+    (answer.includes(' AWB') ? ' and auto white balance' : '') +
     ' available. Verify sharpness on the picture.'
   )
 }

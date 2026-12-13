@@ -236,8 +236,7 @@ function register() {
       if (plan.sony_group !== 1 || plan.sony_slot !== 5 || plan.atem_input !== 6)
         return 'Studio supports Sony 01-05 and ATEM HDMI 6. Check Rig setup.'
       const check = await drivers(runtime)
-      if (!check.sdk || !check.atem)
-        return 'Check Blackmagic software in Setup check before opening Studio.'
+      if (!check.sdk || !check.atem) return 'Check Blackmagic software in Setup check before opening Studio.'
       const identity = createHash('sha256')
         .update(JSON.stringify([rig.id, plan.raveneye_peer, plan.atem_ip, plan.lens, marks]))
         .digest('hex')
@@ -280,11 +279,7 @@ function register() {
       await macAccess(runtime, 'atem', plan.atem_ip)
       if (!active()) return 'Return to PTZ Thief and click Connect again. Controls are off.'
       const refreshed = await paths(plan, true, await adapters(), undefined, true)
-      if (
-        !isDeepStrictEqual(routes, refreshed) ||
-        !isDeepStrictEqual(relay, await findRelay()) ||
-        !active()
-      )
+      if (!isDeepStrictEqual(routes, refreshed) || !isDeepStrictEqual(relay, await findRelay()) || !active())
         return 'Network or relay changed during the check. Click Connect again.'
       pipe = new Embedded(runtime)
       await pipe.start({
@@ -340,6 +335,7 @@ function register() {
       ? studio?.leaveTab()
       : studio?.interrupt('Supervision interrupted. Confirm the rig has stopped.'),
   )
+  handle('previewDrive', (data) => studio?.previewDrive(data) ?? { error: 'Connect the built-in bridge.' })
   handle('studioBeat', () => studio?.beat())
   handle('picture', (id) => studio?.picture(id) ?? null)
   const account = testing ? home : app.getPath('home')
@@ -380,12 +376,16 @@ function register() {
         const library = await readLibrary(file)
         const rig = library.rigs.find((r) => r.id === library.selected)
         if (!rig || !isDeepStrictEqual(rig, input.rig))
-          return { error: 'Profile changed. Reopen PTZ Thief and check the selected rig.' }
+          return {
+            error: 'Profile changed. Reopen PTZ Thief and check the selected rig.',
+          }
         const { plan, marks } = rig
         if (input.mode === 'joystick') {
           relay = await registration(account, plan)
           if ((input.input === 'companion') !== !!relay)
-            return { error: 'The Sony route changed. Review the input and confirm again.' }
+            return {
+              error: 'The Sony route changed. Review the input and confirm again.',
+            }
         }
         const decision = await dialog.showMessageBox(win, {
           type: 'warning',
@@ -416,10 +416,14 @@ function register() {
           await paths(plan, input.mode === 'joystick', await adapters())
           await macAccess(runtime, 'raveneye', plan.raveneye_peer)
         } catch (e) {
-          return { error: e instanceof Error ? e.message : 'Check network permissions.' }
+          return {
+            error: e instanceof Error ? e.message : 'Check network permissions.',
+          }
         }
         if (input.mode === 'joystick' && !isDeepStrictEqual(await registration(account, plan), relay))
-          return { error: 'The Sony route changed. Review the input and confirm again.' }
+          return {
+            error: 'The Sony route changed. Review the input and confirm again.',
+          }
       }
       const session = (engine = new Engine(runtime, !testing && !smoke))
       const result = await session.open(
@@ -444,7 +448,10 @@ function register() {
     if (!testing && !win.isFocused() && !['poll', 'stop', 'close'].includes(msg.action)) {
       await active.close()
       if (engine === active) engine = undefined
-      return { closed: true, error: 'Control window lost focus. Reconnect when ready.' }
+      return {
+        closed: true,
+        error: 'Control window lost focus. Reconnect when ready.',
+      }
     }
     const result = await active.request(msg)
     if (!result.status) {
@@ -467,7 +474,10 @@ function register() {
     })
     if (canceled) return false
     if (!filePath?.toLowerCase().endsWith('.json')) throw Error()
-    await writeFile(filePath, JSON.stringify(profile, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
+    await writeFile(filePath, JSON.stringify(profile, null, 2) + '\n', {
+      mode: 0o600,
+      flag: 'wx',
+    })
     return true
   })
   handle('saveText', async (text) => {
@@ -530,9 +540,7 @@ function register() {
       !connecting &&
       win.isFocused()
     )
-      await shell.openExternal(
-        'x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork',
-      )
+      await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork')
   })
   handle('inspect', async (key: RouteKey, p) => {
     if (
@@ -546,12 +554,18 @@ function register() {
       computing ||
       !win.isFocused()
     )
-      return { ok: false, message: 'Disconnect the current session and return to setup.' }
+      return {
+        ok: false,
+        message: 'Disconnect the current session and return to setup.',
+      }
     connecting = true
     try {
       const { label, ip } = routes[key]
       if (!ipv4.safeParse(p?.[ip]).success || typeof p[label] !== 'string' || !p[label].trim())
-        return { ok: false, message: 'Enter a device IPv4 and select its adapter.' }
+        return {
+          ok: false,
+          message: 'Enter a device IPv4 and select its adapter.',
+        }
       const plan = {
         ...emptyPlan,
         [ip]: p[ip],
@@ -562,7 +576,10 @@ function register() {
       if (key === 'atem') {
         const state = await poll(port, 650)
         if (!('error' in state) || state.error !== 'offline')
-          return { ok: false, message: 'Stop the separate bridge before checking ATEM.' }
+          return {
+            ok: false,
+            message: 'Stop the separate bridge before checking ATEM.',
+          }
       }
       return { ok: true, message: await inspect(runtime, key, plan) }
     } catch (e) {
@@ -599,10 +616,7 @@ function register() {
   handle('notices', async () => {
     if (
       await shell.openPath(
-        join(
-          app.isPackaged ? process.resourcesPath : join(__dirname, '../.tmp'),
-          'THIRD-PARTY-NOTICES.txt',
-        ),
+        join(app.isPackaged ? process.resourcesPath : join(__dirname, '../.tmp'), 'THIRD-PARTY-NOTICES.txt'),
       )
     )
       throw Error()
@@ -632,7 +646,10 @@ async function launch() {
     if (match && Object.hasOwn(assetTypes, match[2])) {
       try {
         return new Response(await readFile(join(__dirname, 'web', match[1])), {
-          headers: { 'content-type': assetTypes[match[2]], 'X-Content-Type-Options': 'nosniff' },
+          headers: {
+            'content-type': assetTypes[match[2]],
+            'X-Content-Type-Options': 'nosniff',
+          },
         })
       } catch {
         /* 404 */

@@ -33,6 +33,7 @@ import {
 import { Dialog, Dot, Notice } from './common.tsx'
 import { TimeEditor } from './Transitions.tsx'
 import { formatTime } from '../core/transitions.ts'
+import { PreviewDrive } from './PreviewDrive.tsx'
 import './studio.css'
 
 const pad = (v: number) => String(v).padStart(2, '0')
@@ -40,8 +41,7 @@ const seconds = (v: number) => Math.floor(v / 60) + ':' + pad(v % 60)
 const signed = (v: number) => (v > 0 ? '+' + v : String(v))
 const slotList = (arr: number[] | undefined) => arr?.map(pad).join(' · ') || 'None'
 const waiting = 'Waiting for bridge status…'
-const permission =
-  'Confirm you have control. Keep people and cables clear and a physical stop within reach.'
+const permission = 'Confirm you have control. Keep people and cables clear and a physical stop within reach.'
 const tabs = ['Presets', 'Response', 'Zoom', 'Checks'] as const
 const choices: Record<Check, [string, string]> = {
   'short-axes': [
@@ -397,23 +397,19 @@ function ShotBank({
               <Camera />
               <strong>No saved shots</strong>
               <p>
-                Open Camera 6 first for snapshots. With the rig armed and still, choose a number and use
-                Store or the Sony STORE key.
+                Open Camera 6 first for snapshots. With the rig armed and still, choose a number and use Store
+                or the Sony STORE key.
               </p>
             </div>
           )}
 
-          {p.direct_supported && p.last_event && !p.moving_to && (
-            <p className="shot-event">{p.last_event}</p>
-          )}
+          {p.direct_supported && p.last_event && !p.moving_to && <p className="shot-event">{p.last_event}</p>}
         </>
       )}
       {options && (
         <>
           {!p.direct_supported && <PairCheck {...{ s, owned, busy, send, cancel }} />}
-          {s.visual_run && !s.axis_test?.run?.running && !s.visual_run.train && (
-            <Result run={s.visual_run} />
-          )}
+          {s.visual_run && !s.axis_test?.run?.running && !s.visual_run.train && <Result run={s.visual_run} />}
           {checking ? (
             <h3>Saved positions</h3>
           ) : (
@@ -517,9 +513,7 @@ function ShotBank({
               <button
                 className="wide"
                 disabled={busy || !!blocked(s) || s.armed || !s.zoom_mark_ready || !testPlan(s, 'visual')}
-                onClick={() =>
-                  send({ kind: 'test', check: 'visual' }, choices.visual[1], choices.visual[0])
-                }
+                onClick={() => send({ kind: 'test', check: 'visual' }, choices.visual[1], choices.visual[0])}
               >
                 <Crosshair />
                 Start Sony recall
@@ -804,8 +798,8 @@ function Checks({ s, busy, send }: Panel) {
     <>
       <h2>Off-air checks</h2>
       <p>
-        These tests move the camera. Stay here and watch the rig. Stop or Esc cancels. Run only with the
-        path clear.
+        These tests move the camera. Stay here and watch the rig. Stop or Esc cancels. Run only with the path
+        clear.
       </p>
       {!s.session?.position_report_requested && (
         <button disabled={!available} onClick={() => send({ kind: 'reports' })}>
@@ -821,9 +815,7 @@ function Checks({ s, busy, send }: Panel) {
       {test('zoom')}
       <Result run={s.zoom_test?.run} />
       <h3>Picture verification</h3>
-      <p>
-        Use ATEM Thunderbolt for optical checks. For normal recall, arm controls and click a saved shot.
-      </p>
+      <p>Use ATEM Thunderbolt for optical checks. For normal recall, arm controls and click a saved shot.</p>
       <Result run={s.visual_run} />
       <h3>Position verification</h3>
       <p>Use shot 2 as the starting frame. Check both returns visually before enabling the Sony pair.</p>
@@ -879,10 +871,7 @@ function Feedback({ s }: { s: Status }) {
           Optical zoom
         </small>
         <strong>
-          {label(
-            'zoom',
-            c.zoom_waiting_for_feedback ? 'Waiting' : zoom ? (zoom > 0 ? 'Tele' : 'Wide') : '',
-          )}
+          {label('zoom', c.zoom_waiting_for_feedback ? 'Waiting' : zoom ? (zoom > 0 ? 'Tele' : 'Wide') : '')}
         </strong>
         <span>
           Raw {report(s).reading ?? '—'} · Target {last?.commanded_raw ?? '—'}
@@ -925,11 +914,7 @@ function hint(s: Status, owned: boolean) {
   if (run) {
     if (run.checking_pair)
       return (
-        'Short step ' +
-        (run.leg ?? 1) +
-        ' of 8 · ' +
-        (run.direction || run.state) +
-        ' · Keep the Sony still'
+        'Short step ' + (run.leg ?? 1) + ' of 8 · ' + (run.direction || run.state) + ' · Keep the Sony still'
       )
     if (run === s.visual_run && run.train) {
       const i = run.stops?.length ?? 0
@@ -974,18 +959,12 @@ function hint(s: Status, owned: boolean) {
       (c.last_stop.zoom || c.last_stop.pan_tilt || 'Wait for idle')
     )
   if (s.pictures?.pending || c.waiting_for_preset_speed) return 'Saving the preset. Keep the camera still.'
-  if (c.pan_hold || c.zoom_hold)
-    return 'Sony control held · Release to stop. Press Stop if motion continues.'
+  if (c.pan_hold || c.zoom_hold) return 'Sony control held · Release to stop. Press Stop if motion continues.'
   return s.reason || 'Use the Sony controls. Stop before changing cameras.'
 }
 type Approval = { c: Command; stamp: string; text: string; title: string }
-export function Studio({
-  leave,
-  internal = false,
-}: {
-  internal?: boolean
-  leave: (error?: string) => void
-}) {
+export function Studio({ leave, internal = false }: { internal?: boolean; leave: (error?: string) => void }) {
+  const [smooth, glide] = useState(true)
   const [webcam, source] = useState(() => internal && localStorage.getItem('ptz-source') === 'webcam')
   const auto = useRef(false)
   const [webLive, webSignal] = useState(false),
@@ -1080,7 +1059,11 @@ export function Studio({
     fail('')
     wait(true)
     try {
-      const result = await window.ptz.studioAction({ command: c, stamp, at: Date.now() })
+      const result = await window.ptz.studioAction({
+        command: c,
+        stamp,
+        at: Date.now(),
+      })
       if (result.error) fail(result.error)
       if (!result.error && c.kind === 'reconnect') auto.current = false
       if (!result.error && c.kind === 'test') {
@@ -1107,9 +1090,9 @@ export function Studio({
   }
   async function disconnect() {
     end(true)
-    const result = await window.ptz
-      .detach()
-      .catch(() => ({ error: 'Bridge disconnect unconfirmed. Check the rig.' }))
+    const result = await window.ptz.detach().catch(() => ({
+      error: 'Bridge disconnect unconfirmed. Check the rig.',
+    }))
     leave(result.error)
   }
   const [video, videoReady] = useState(!internal)
@@ -1155,6 +1138,15 @@ export function Studio({
     refresh,
     cancel: () => interrupt('tab'),
   }
+  const overlay = internal && valid && (
+    <PreviewDrive
+      s={s}
+      thunderbolt={!webcam}
+      stamp={stamp}
+      live={webcam ? webLive : live && !!p?.ready && !p.closed}
+      enabled={owned && !locked && !approval && !ending}
+    />
+  )
   const recovering = s?.raveneye_recovery
   return (
     <main className="control studio">
@@ -1169,11 +1161,23 @@ export function Studio({
         <div className="studio-actions">
           {valid && (
             <>
+              {internal && (
+                <select
+                  className="glide-choice"
+                  aria-label="Recall mode"
+                  value={smooth ? 'smooth' : 'step'}
+                  disabled={s.armed || busy}
+                  onChange={(e) => glide(e.target.value === 'smooth')}
+                >
+                  <option value="smooth">Smooth recall</option>
+                  <option value="step">Step recall</option>
+                </select>
+              )}
               <span className={'state-code ' + (s.armed ? 'on' : '')}>
                 <Timer />
                 {s.armed
                   ? internal && !runs(s).some((r) => r?.running)
-                    ? 'Armed · Sony'
+                    ? 'Armed · ' + (s.owner === 'page' ? 'Preview' : 'Sony')
                     : 'Armed · ' + seconds(c!.seconds_left)
                   : 'Controls off'}
               </span>
@@ -1183,10 +1187,13 @@ export function Studio({
                   disabled={!go}
                   onClick={() =>
                     send(
-                      { kind: 'arm' },
+                      internal ? { kind: 'arm', smooth } : { kind: 'arm' },
                       'Check that 5 is yellow and the joystick is centered. ' +
                         (internal
-                          ? 'Sony controls stay armed when switching apps. Keep this window visible and watch the rig. Hide or minimize to stop. '
+                          ? (smooth
+                              ? 'Smooth recall moves pan, tilt and zoom together. Experimental · test off air. '
+                              : 'Step recall moves each axis separately. ') +
+                            'Sony controls stay armed when switching apps. Keep this window visible and watch the rig. Hide or minimize to stop. '
                           : 'Arming enables pan, tilt, zoom and HDMI 6 focus for up to ' +
                             seconds(c!.session_seconds) +
                             '. ') +
@@ -1285,6 +1292,7 @@ export function Studio({
                 </div>
                 {webcam ? (
                   <Webcam
+                    overlay={overlay}
                     s={s}
                     locked={locked || s.armed}
                     onLive={webSignal}
@@ -1292,6 +1300,7 @@ export function Studio({
                   />
                 ) : (
                   <div className="view-screen">
+                    {overlay}
                     {p?.ready && !p.closed && !s.route_fault ? (
                       <Picture id="live" onLive={signal} />
                     ) : (
@@ -1362,7 +1371,7 @@ export function Studio({
                       <p>
                         Store a shot with DIRECT RECALL off. Enter its number and hold STORE.{' '}
                         {s.presets?.direct_supported
-                          ? 'For recall, turn DIRECT RECALL on and press a saved number. Only pan, tilt and optical zoom move. Times are saved for planning. Movement follows measured feedback.'
+                          ? 'For recall, turn DIRECT RECALL on and press a saved number. Only pan, tilt and optical zoom move. Check the picture when motion stops.'
                           : 'This bridge requires a separate recall session.'}
                       </p>
                     </>
@@ -1410,8 +1419,8 @@ export function Studio({
           <p>{approval.text}</p>
           {(approval.c.kind === 'arm' || approval.c.kind === 'test') && (
             <Notice>
-              {permission} {approval.c.kind === 'test' ? 'Off air only. ' : ''}Stay in this window. Escape
-              requests Stop.
+              {permission} {approval.c.kind === 'test' ? 'Off air only. ' : ''}
+              Stay in this window. Escape requests Stop.
             </Notice>
           )}
           {approval.stamp !== stamp && <Notice>Session changed. Close and review current status.</Notice>}
@@ -1511,8 +1520,7 @@ function Connections({ s, picture, webcam }: { s: Status; picture: boolean; webc
         <summary>Sony signal &amp; camera 5 light</summary>
         {Object.entries(s.routes).map(([id, r]) => (
           <p key={id}>
-            {id.toUpperCase()} · {r?.verified ? r.device || r.label : 'Check route'} · {r?.source} →{' '}
-            {r?.peer}
+            {id.toUpperCase()} · {r?.verified ? r.device || r.label : 'Check route'} · {r?.source} → {r?.peer}
           </p>
         ))}
         <p>

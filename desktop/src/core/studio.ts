@@ -34,7 +34,9 @@ const limits = z.strictObject({
 const xyz = z.object({ pan_raw: n, tilt_raw: n, zoom_raw: n })
 const plan = z.object({ session: n.int(), revision })
 const pair = plan.extend({ pair: z.string().regex(/^[a-f0-9]{64}$/) })
-const preparation = pair.extend({ origin: z.tuple([n.int(), n.int(), n.int(), raw]) })
+const preparation = pair.extend({
+  origin: z.tuple([n.int(), n.int(), n.int(), raw]),
+})
 const run = z.object({
   running: flag,
   state: text,
@@ -50,7 +52,13 @@ const run = z.object({
   checking_pair: flag.optional(),
   sony: flag.optional(),
   results: z
-    .array(z.object({ measured: n.nullish(), target: n.nullish(), offset: z.array(n).nullish() }))
+    .array(
+      z.object({
+        measured: n.nullish(),
+        target: n.nullish(),
+        offset: z.array(n).nullish(),
+      }),
+    )
     .optional(),
   stops: z
     .array(
@@ -126,7 +134,10 @@ export const bridgeFields = {
   visual_run: run.nullish(),
   axis_test: z.object({ plan: plan.nullish(), run: run.nullish() }).nullish(),
   zoom_test: z
-    .object({ plan: plan.extend({ wide: raw, tele: raw }).nullish(), run: run.nullish() })
+    .object({
+      plan: plan.extend({ wide: raw, tele: raw }).nullish(),
+      run: run.nullish(),
+    })
     .nullish(),
   recall_test: z
     .object({
@@ -141,16 +152,40 @@ export const bridgeFields = {
 export const checks = ['short-axes', 'axes', 'zoom', 'recall', 'sony-recall', 'train', 'visual'] as const
 export type Check = (typeof checks)[number]
 export const command = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('transition'), number: preset, seconds: seconds.nullable() }),
-  z.strictObject({ kind: z.enum(['open', 'close', 'arm', 'reports', 'reconnect']) }),
-  z.strictObject({ kind: z.enum(['store', 'guide', 'zoom-stop', 'recall']), number: preset }),
+  z.strictObject({
+    kind: z.literal('transition'),
+    number: preset,
+    seconds: seconds.nullable(),
+  }),
+  z.strictObject({ kind: z.enum(['open', 'close', 'reports', 'reconnect']) }),
+  z.strictObject({ kind: z.literal('arm'), smooth: flag.optional() }),
+  z.strictObject({
+    kind: z.enum(['store', 'guide', 'zoom-stop', 'recall']),
+    number: preset,
+  }),
   z.strictObject({ kind: z.literal('tune'), settings: tuning }),
   z.strictObject({ kind: z.literal('limits'), settings: limits }),
   z.strictObject({ kind: z.literal('test'), check: z.enum(checks) }),
 ])
+export const previewInput = z.strictObject({
+  id: z.uuid(),
+  phase: z.enum(['start', 'hold', 'end']),
+  channel: z.enum(['pan_tilt', 'zoom', 'focus', 'af', 'awb', 'meter', 'card']),
+  proposal: z.tuple([n.int().min(2500).max(10000), n.int().min(-50).max(50)]).optional(),
+  x: n.min(-1).max(1),
+  y: n.min(-1).max(1),
+  at: n.int(),
+  stamp: z.string().max(64),
+})
+export type PreviewInput = z.infer<typeof previewInput>
 export type Command = z.infer<typeof command>
 export type Outcome = { error?: string }
-export type StudioFrame = { sample: Snapshot; owned: boolean; warning: string; stamp: string }
+export type StudioFrame = {
+  sample: Snapshot
+  owned: boolean
+  warning: string
+  stamp: string
+}
 export function snapshots(s: Status) {
   return s.snapshot_slots ?? s.pictures?.snapshot_slots ?? s.presets?.snapshot_slots
 }
@@ -231,11 +266,14 @@ export function testPlan(s: Status, check: Check) {
     case 'zoom':
       return s.zoom_test?.plan
     case 'recall':
-      return s.recall_test?.plan && { ...s.recall_test.plan, confirm_current_as_two: true }
-    case 'sony-recall':
       return (
-        s.recall_test?.sony_ready && s.recall_test.plan && { ...s.recall_test.plan, both_matched: true }
+        s.recall_test?.plan && {
+          ...s.recall_test.plan,
+          confirm_current_as_two: true,
+        }
       )
+    case 'sony-recall':
+      return s.recall_test?.sony_ready && s.recall_test.plan && { ...s.recall_test.plan, both_matched: true }
     default: {
       const p = s.pictures
       if (!p?.ready || p.closed || p.pending) return null

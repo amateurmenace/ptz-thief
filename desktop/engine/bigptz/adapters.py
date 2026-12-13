@@ -45,7 +45,9 @@ class Atem:
 
     def __init__(self, cfg):
         self.cfg = cfg
-        self.ready = self.one_push_available = False
+        self.ready = self.one_push_available = self.awb_available = False
+        self.card_available = False
+        self.card_sample = None
         self.sony_control, self.visible_near_once = True, False
         self.reason = "Open Studio with an ATEM route for lens focus."
         self.proc = self.last = self.pending = None
@@ -91,7 +93,7 @@ class Atem:
             line = self.lines.get(timeout=8)
         except queue.Empty:
             line = None
-        if line not in (b"READY 6", b"READY 6 AF"):
+        if line not in (b"READY 6", b"READY 6 AF", b"READY 6 AWB", b"READY 6 AF AWB", b"READY 6 CARD", b"READY 6 AF CARD"):
             self.close()
             if sys.platform == "darwin":
                 failure = {
@@ -106,14 +108,28 @@ class Atem:
             raise Unavailable(
                 "Could not confirm ATEM HDMI 6 control. Open Guided setup and run the ATEM check."
             )
-        self.one_push_available = line == b"READY 6 AF"
+        self.one_push_available = b"AF" in line.split()
+        self.awb_available = b"AWB" in line.split()
+        self.card_available = b"CARD" in line.split()
         self.ready, self.reason = True, None
 
     def health(self):
         if not self.ready:
             return
         if not self.lines.empty():
-            if self.lines.get_nowait() == b"ACCEPTED" and self.pending is not None:
+            line = self.lines.get_nowait()
+            if line and self.pending is not None and self.last.get("meter") and line.startswith(b"PAIR "):
+                k, t = map(int, line.split()[1:])
+                if not (2500 <= k <= 10000 and -50 <= t <= 50):
+                    raise Unavailable("Invalid white balance reading")
+                self.card_sample = (self.last["meter"], k, t, time.monotonic())
+                self.pending = None
+            elif line == b"REFUSED" and self.pending is not None and (
+                self.last.get("card") or self.last.get("meter")
+            ):
+                self.last["refused"] = True
+                self.pending = self.card_sample = None
+            elif line == b"ACCEPTED" and self.pending is not None and not self.last.get("meter"):
                 self.last["sdk_accepted"] = True
                 self.pending = None
             else:
@@ -170,6 +186,40 @@ class Atem:
         self.pending = time.monotonic()
         self.last = {"input": 6, "one_push": True, "sdk_accepted": False}
         self.proc.stdin.write(b"ONE_PUSH\n")
+
+    def white_card(self, token, proposal=None):
+        self.health()
+        if (not self.card_available or not self.ready or self.pending is not None
+                or self.cfg["atem_input"] != 6 or not self.sony_control):
+            raise Unavailable("White card unavailable or busy")
+        if proposal is None:
+            request = "READ_WB"
+            self.last = {"input": 6, "meter": token}
+        else:
+            if (not self.card_sample or token != self.card_sample[0]
+                    or time.monotonic() - self.card_sample[3] > 12
+                    or type(proposal) is not list or len(proposal) != 2
+                    or any(type(v) is not int for v in proposal)):
+                raise Unavailable("Measure the white card again")
+            _, k, tint, _ = self.card_sample
+            a, b = proposal
+            if not (2500 <= a <= 10000 and -50 <= b <= 50
+                    and abs(a-k) <= 600 and abs(b-tint) <= 8):
+                raise Unavailable("Color change outside white card bounds")
+            request = f"CARD {k} {tint} {a} {b}"
+            self.last = {"input": 6, "card": token, "sdk_accepted": False}
+        self.card_sample = None
+        self.pending = time.monotonic()
+        self.proc.stdin.write((request + "\n").encode())
+
+    def auto_white_balance(self):
+        self.health()
+        if (not self.awb_available or not self.ready or self.cfg["atem_input"] != 6
+                or self.pending is not None or not self.sony_control):
+            raise Unavailable("ATEM auto white balance unavailable or busy")
+        self.pending = time.monotonic()
+        self.last = {"input": 6, "auto_white_balance": True, "sdk_accepted": False}
+        self.proc.stdin.write(b"AUTO_WB\n")
 
     def stop(self, channel):
         # No continuous command is issued. An accepted offset cannot be unsent.

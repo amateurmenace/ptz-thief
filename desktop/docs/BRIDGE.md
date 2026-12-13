@@ -2,6 +2,14 @@
 
 The bridge ships inside PTZ Thief. Use one session at a time. Keep the rig off air and stay within reach of a physical stop during checks.
 
+## Control from the picture
+
+1. Use the built-in bridge with Sony 01-05 selected and a live picture from ATEM Thunderbolt or your selected webcam. Check that the preview actually shows this camera. Click **On-screen controls** at the top of the picture. Confirm clearance and arm once. Leave the Sony controls centered.
+2. Hold the picture and drag from your starting point. Drag up and right for a diagonal move. Distance sets speed. Return to the starting point or release to stop. To use a keyboard, tab to the drag area and hold an arrow key.
+3. Hold the **Zoom** slider toward W or T. Hold **Focus** toward Near or Far. The sliders return to center on release and show speed. They cannot measure distance. Release and wait for the motor to settle before reversing zoom.
+4. **AF** requests one autofocus operation. For **WB**, center a neutral white or gray card lit by the scene. A camera with native auto white balance offers **Set WB**. When HDMI 6 exposes temperature and tint only, use ATEM Thunderbolt on macOS. Cover the center box, choose **Measure**, review the proposed change, then choose **Apply WB** or **Cancel**. Metering only reads the image and current settings. Applying changes the camera color. Check the picture after either request.
+5. The preview accepts one gesture at a time. A Sony movement takes over and ends the gesture. Leaving the window ends a preview gesture. **Stop & disarm** stops all controls. Check the actual stop at the rig.
+
 ## Connect and check
 
 1. For a new computer, use **Control → Guided setup**. Follow [Sony and ATEM setup](CONTROLLER-ATEM.md) and [Installation](INSTALL.md) to save the rig and measured range. Keep Sony 01-05 independent of ATEM HDMI 6.
@@ -25,7 +33,7 @@ Only take control after the current operator hands over the rig. Keep the camera
 
 1. With **Arm controls** confirmed, leave DIRECT RECALL off. Frame, release and wait for the position to settle. Enter a preset number on the Sony and hold STORE, or choose **Presets** under the shot strip, enter 1–100 and choose **Store**. **Replace** overwrites a shot after confirmation.
 2. With controls off a thumbnail selects a shot for editing. **Guide** shows manual offsets. With controls armed a thumbnail **moves the camera**. Alternatively turn DIRECT RECALL on and press a saved number on the Sony. A separate picture training run is unnecessary for the built-in bridge. A legacy bridge may offer only a guide or require its own verified picture session.
-3. Check every path and maintain the same lens, base and position reference. Stop if they change. Direct recall takes a longer measured step when far from the target, then shorter corrections. Each step waits for a fresh position report. One continuous zoom move widens first or tightens last. Picture verification tests use their original short segments. The endpoint check uses raw position, including zoom. It cannot confirm framing, focus or lighting. No saved shot drives lens focus. Large moves outside the measured envelope are refused. Frame closer manually and retry.
+3. Choose **Smooth recall** before arming to move pan, tilt and zoom on a shared eased curve. Both the app and Sony use the chosen mode. Allow for additional time after motion for three steady axis reports and, if needed, a small correction. **Step recall** keeps the previous staged sequence. Both modes require the same lens, gimbal base, saved position reference and a clear path. The smooth mode needs supervised off-air commissioning.
 4. Use **Stop & disarm** or Esc to cancel. Another shot does not queue. A different Sony RECALL cancels the current shot. Wait for steady readings and press the new number again. Loss of supervision or a position error stops recall. Verify the physical stop. Never leave the rig unattended.
 5. The built-in session stays armed while its window is visible and responsive and the selected controller and devices stay connected. You can switch apps during manual control or direct recall. Keep the rig attended. Hide or minimize PTZ Thief to disarm. Escape works when PTZ Thief has keyboard focus. When idle, the bridge tolerates a quiet Sony for up to 60 seconds. After a two-second pause it needs a new status inquiry before a drive can start. A held drive, recall or lost hardware link has separate short deadlines. The bridge records stop reasons locally. Automated verification checks still require the foreground.
 
@@ -35,7 +43,7 @@ A stable Thunderbolt frame can supply a local thumbnail. Webcam snapshots stay i
 
 In **Presets**, select a saved destination. With the camera disarmed and controls idle, enter **0.1 to 120.0 seconds** in tenths and choose **Save time**. **Auto** clears that destination’s override. The value beside the shot is the requested travel time to reach that slot. Settling and frame verification take additional time.
 
-This setting is stored separately from framing and survives another STORE. Saving never starts a recall or other motion. The bridge must explicitly support timing edits. Timed motion remains pending hardware verification. A saved request is no guarantee of elapsed time. **Control → Preset times** is a separate offline draft. The desktop never automatically applies a draft to a bridge.
+This setting is stored separately from framing and survives another STORE. Saving never starts a recall or other motion. The bridge must explicitly support timing edits. Smooth recall reads the destination time when you recall it. Auto chooses a duration based on distance. The engine extends times that would exceed its speed limits. Step recall ignores the requested time. A saved request is no guarantee of elapsed time. **Control → Preset times** is a separate offline draft. The desktop never automatically applies a draft to a bridge.
 
 ## Check presets 1 and 2 off air
 

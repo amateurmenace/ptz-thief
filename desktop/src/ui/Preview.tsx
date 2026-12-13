@@ -50,7 +50,9 @@ export function Webcam({
   locked,
   onLive,
   onShot,
+  overlay,
 }: {
+  overlay?: React.ReactNode
   s: Status
   locked: boolean
   onLive: (on: boolean) => void
@@ -74,11 +76,7 @@ export function Webcam({
         list(all)
         const atem = all.filter((d) => /atem|blackmagic design/i.test(d.label))
         const saved = localStorage.getItem('ptz-webcam')
-        const match = saved
-          ? all.find((d) => d.deviceId === saved)
-          : atem.length === 1
-            ? atem[0]
-            : undefined
+        const match = saved ? all.find((d) => d.deviceId === saved) : atem.length === 1 ? atem[0] : undefined
         if (!device && match && !locked) pick(match.deviceId)
         else if (!device)
           report(
@@ -122,7 +120,10 @@ export function Webcam({
       }
     }, 600)
     void navigator.mediaDevices
-      .getUserMedia({ audio: false, video: { deviceId: { exact: device }, width: { ideal: 1280 } } })
+      .getUserMedia({
+        audio: false,
+        video: { deviceId: { exact: device }, width: { ideal: 1280 } },
+      })
       .then(async (current) => {
         if (done) {
           current.getTracks().forEach((t) => t.stop())
@@ -199,6 +200,7 @@ export function Webcam({
         </button>
       </div>
       <div className="view-screen">
+        {overlay}
         <video ref={video} muted playsInline hidden={!live} />
         {!live ? (
           <div className="studio-empty">{problem}</div>

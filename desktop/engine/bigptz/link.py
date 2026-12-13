@@ -182,6 +182,12 @@ class RavenSession:
                 data = self.socket.recv(65535)
             except BlockingIOError:
                 return
+            except OSError as exc:
+                # macOS can retire an approved socket when it refreshes
+                # the application identity. Keep the normal disarmed recovery.
+                code = errno.errorcode.get(exc.errno, str(exc.errno))
+                self.log("receive_error", code=code)
+                raise ReceiveInterruption(f"RavenEye socket interrupted ({code})") from exc
             self.last_datagram = time.monotonic()
             try:
                 self.ingest(data, self.last_datagram)
@@ -624,6 +630,7 @@ class JogTransport:
     def __init__(self, link, profiles, verified_channels, *, combined=False):
         self.combined = combined
         self.zoom_pause = None
+        self.zoom_schedule = None
         self.next_zoom_mark = None
         self.zoom_mark = None
         self.link = link
@@ -725,7 +732,10 @@ class JogTransport:
             self._advance_zoom(now)
         else:
             raise Unavailable("Unsupported RavenEye channel")
-        self.link.log("jog_submitted", **self.last)
+        if channel == "zoom" and self.zoom_schedule is not None:
+            self.link.log("scheduled_zoom", goal=self.zoom_mark)
+        else:
+            self.link.log("jog_submitted", **self.last)
 
     def snapshot(self, now, after):
         axes = getattr(self.link, "axes", None)
@@ -847,6 +857,17 @@ class JogTransport:
             direction = step if direction > 0 else -step
         lo, hi = self.zoom_bounds
         target = min(hi, max(lo, self.zoom_target + direction))
+        if self.zoom_schedule is not None:
+            # Follow the timed path within the normal step, lens and lead
+            # limits. A quiet tick at a ramp edge is not an end stop.
+            start, curve = self.zoom_schedule
+            scheduled = self.zoom_origin + round(
+                (self.zoom_mark - self.zoom_origin) * curve.fraction(now - start + ZOOM_RATE_INTERVAL)
+            )
+            target = min(target, scheduled) if direction > 0 else max(target, scheduled)
+            if (target - self.zoom_target) * direction <= 0:
+                self.next_zoom = now + ZOOM_PERIOD
+                return
         if target == self.zoom_target:
             self.zoom_direction = None
             if target == self.zoom_origin:
@@ -916,6 +937,7 @@ class JogTransport:
             self.link.log("neutral_submitted")
         elif channel == "zoom":
             self.zoom_direction = None
+            self.zoom_schedule = None
             self.zoom_waiting = self.zoom_feedback_hold = False
             # No additional target. A delivered step can still finish.
             self.link.log("zoom_updates_ended")

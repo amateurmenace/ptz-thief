@@ -61,7 +61,7 @@ export function TimeEditor({ slot, value, disabled, save, offline, available }: 
         {offline
           ? 'Offline only. No camera changes.'
           : available
-            ? 'Saving never moves the camera.'
+            ? 'Smooth recall moves all three together. Short times are limited by travel and motor speed.'
             : 'Timed motion pending verification.'}
       </small>
       {!offline && disabled && <small>Stop and release the controls to edit.</small>}
@@ -84,7 +84,10 @@ export function OfflineTimes({ close }: { close: () => void }) {
   const [pending, review] = useState<Times>()
   const number = Number(slot)
   const value = plan.seconds[slot] ?? null
-  const valid = offlineTimes.safeParse({ ...plan, camera: camera.trim() }).success
+  const valid = offlineTimes.safeParse({
+    ...plan,
+    camera: camera.trim(),
+  }).success
   function save(data: Times) {
     try {
       localStorage.setItem(key, JSON.stringify(data))
@@ -99,8 +102,8 @@ export function OfflineTimes({ close }: { close: () => void }) {
   return (
     <Dialog title="Offline preset times" close={close}>
       <p>
-        Plan destination times without a bridge. This draft stays separate from live presets. Use the
-        exact camera ID for a handoff.
+        Plan destination times without a bridge. This draft stays separate from live presets. Use the exact
+        camera ID for a handoff.
       </p>
       <div className="time-id">
         <label>

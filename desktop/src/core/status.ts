@@ -7,7 +7,11 @@ const str = z.string().max(512)
 const flag = z.boolean()
 const num = z.number().finite()
 const raw = num.int().min(0).max(65535)
-const channel = z.object({ available: flag, target: str, reason: str.nullish() })
+const channel = z.object({
+  available: flag,
+  target: str,
+  reason: str.nullish(),
+})
 const route = z.object({
   label: str,
   device: str.nullish(),
@@ -16,7 +20,10 @@ const route = z.object({
   source: str.nullish(),
   error: str.nullish(),
 })
-const command = z.object({ command: z.array(num).max(2), remaining_ms: num.optional() })
+const command = z.object({
+  command: z.array(num).max(2),
+  remaining_ms: num.optional(),
+})
 const counts = z.object({ pan_tilt: num, zoom: num, focus: num })
 export const statusSchema = z.object({
   ...bridgeFields,
@@ -37,13 +44,21 @@ export const statusSchema = z.object({
   channels: z.object({ pan_tilt: channel, zoom: channel, focus: channel }),
   disabled: z.array(str),
   last_raveneye_command: z
-    .object({ channel: str, requested: z.array(num).optional(), commanded_raw: raw.optional() })
+    .object({
+      channel: str,
+      requested: z.array(num).optional(),
+      commanded_raw: raw.optional(),
+    })
     .nullish(),
   last_atem_command: z
     .object({
       input: num.optional(),
       commanded_offset: num.optional(),
+      card: str.optional(),
+      meter: str.optional(),
+      refused: flag.optional(),
       one_push: flag.optional(),
+      auto_white_balance: flag.optional(),
       sdk_accepted: flag.optional(),
     })
     .nullish(),
@@ -57,6 +72,9 @@ export const statusSchema = z.object({
       pan_quiet: flag.optional(),
       trimmed_focus_steps: num.optional(),
       one_push_available: flag,
+      awb_available: flag.optional(),
+      card_available: flag.optional(),
+      card_sample: z.tuple([str, num, num, num]).nullish(),
       one_push_requests: num,
       seconds_left: num,
       session_seconds: num,
@@ -64,7 +82,11 @@ export const statusSchema = z.object({
       last_sony_speeds: z.array(num),
       held: z.array(str),
       updates: counts,
-      last_stop: z.object({ pan_tilt: str.optional(), zoom: str.optional(), focus: str.optional() }),
+      last_stop: z.object({
+        pan_tilt: str.optional(),
+        zoom: str.optional(),
+        focus: str.optional(),
+      }),
     })
     .optional(),
   supervised_test: z.object({ direction: str.nullish(), remaining_s: num }).optional(),
@@ -79,8 +101,18 @@ export const statusSchema = z.object({
   }),
   zoom_mark_ready: flag.optional(),
   camera_id: str,
-  hardware: z.object({ controller: str, gimbal: str, camera: str, switcher: str, zoom: str }),
-  routes: z.object({ sony: route.optional(), raveneye: route.optional(), atem: route.optional() }),
+  hardware: z.object({
+    controller: str,
+    gimbal: str,
+    camera: str,
+    switcher: str,
+    zoom: str,
+  }),
+  routes: z.object({
+    sony: route.optional(),
+    raveneye: route.optional(),
+    atem: route.optional(),
+  }),
   route_fault: str.nullish(),
   ronin_running: flag,
   raveneye_client_connected: flag,
@@ -95,7 +127,10 @@ export const statusSchema = z.object({
       zoom_raw: raw.nullish(),
       zoom_report_stable: flag,
       feedback_age: num.nullish(),
-      counts: z.object({ heartbeat_reply: num.optional(), zoom_reports: num.optional() }),
+      counts: z.object({
+        heartbeat_reply: num.optional(),
+        zoom_reports: num.optional(),
+      }),
     })
     .nullish(),
   atem_input: num.nullish(),

@@ -20,13 +20,17 @@ export type API = {
     limited: boolean
     curve: number[]
     axis: number[][]
-    tests: null | { tracked: { within: number; count: number }; fixed: { within: number; count: number } }
+    tests: null | {
+      tracked: { within: number; count: number }
+      fixed: { within: number; count: number }
+    }
   }>
   detach: () => Promise<Outcome>
   studioStatus: () => Promise<StudioFrame>
   studioAction: (input: { command: Command; stamp: string; at: number }) => Promise<Outcome>
   studioStop: () => Promise<Outcome>
   studioInterrupt: (scope?: 'tab') => Promise<void>
+  previewDrive: (input: import('./studio.ts').PreviewInput) => Promise<Outcome>
   studioBeat: () => Promise<void>
   picture: (id: number | 'live') => Promise<Uint8Array | null>
   relay: () => Promise<'direct' | 'companion' | 'invalid'>

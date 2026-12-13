@@ -181,9 +181,10 @@ class Presets:
                 raise Unavailable("Preset deletion is disabled")
             if action == "recall":
                 if getattr(c, "live_recall", False):
-                    from .live_recall import LiveRecall
+                    from .live_recall import LiveRecall, SmoothRecall
 
-                    c.run = LiveRecall(c, number)
+                    run = SmoothRecall if getattr(c, "smooth_recall", False) else LiveRecall
+                    c.run = run(c, number)
                     self.guide_number = None
                     self.message = c.reason = f"Recalling preset {number}"
                     return
@@ -213,6 +214,7 @@ class Presets:
     def timing_status(self, c=None):
         return {
             **self.transitions.status(self.shots),
+            "timed_recall_available": bool(getattr(c, "smooth_recall", False)),
             "transition_error": self.error or self.transitions.error,
             "transition_editable": not (
                 self.error

@@ -17,6 +17,7 @@ const api: API = {
   studioAction: (input) => call('studioAction', input),
   studioStop: () => call('studioStop'),
   studioInterrupt: (scope) => call('studioInterrupt', scope),
+  previewDrive: (input) => call('previewDrive', input),
   studioBeat: () => call('studioBeat'),
   picture: (id) => call('picture', id),
   relay: () => call('relay'),

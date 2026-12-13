@@ -4,7 +4,7 @@ import math
 import time
 
 from .adapters import Unavailable
-from .control import CHANNELS, Coordinator
+from .control import CHANNELS, Coordinator, Jog
 from .joystick import SILENCE
 from .raveneye import SONY_AXIS_MAX
 from .stick import STOP_LEVEL, QuickStop
@@ -55,6 +55,8 @@ class SonyControl(Coordinator):
     def __init__(self, cfg, clock=time.monotonic):
         super().__init__(cfg, "hardware", clock)
         self.arm_ms = self.expires = None
+        self.preview = None
+        self.next_wb = 0.0
         self.held = set()
         self.steps = dict.fromkeys(CHANNELS, 0)
         self.next_focus = self.next_af = 0.0
@@ -326,6 +328,8 @@ class SonyControl(Coordinator):
             self.zoom_stop.observe(now, self.raven.link)
 
     def stop(self, channel=None, reason="Operator stop", sony_release=False):
+        if self.preview and channel in (None, self.preview[1]):
+            self.preview = None
         completed = self.run if self.testing else None
         if completed:
             completed.finish(reason)
@@ -425,7 +429,97 @@ class SonyControl(Coordinator):
         units = max(1, min(128, round(2048 * self.cfg["focus_step"] * 32 * abs(value))))
         return math.copysign(units / 2048, value)
 
+    def preview_release(self, token=None):
+        gesture = self.preview
+        if gesture and (token is None or gesture[0] == token):
+            self.preview = None
+            if self.owner == "page":
+                self.stop(gesture[1], "Preview released")
+            return True
+        return False
+
+    def preview_action(self, data, selected):
+        """One captured pointer, a fresh lease for each sample, never a latched move."""
+        token = data.get("id")
+        if not isinstance(token, str) or len(token) != 36:
+            raise Unavailable("Invalid gesture")
+        if data.get("phase") == "end":
+            self.preview_release(token)
+            return
+        self.tick()
+        now = self.clock()
+        if (not self.armed or self.testing or not selected or self.sony_seen is None
+                or not 0 <= now - self.sony_seen < 2 or self.await_poll
+                or self.held or self.interlock or self.store_wait or self.zoom_stop
+                or self.expires - now < .25 or not self.raven.ready or not self.atem.ready
+                or (self.pictures and self.pictures.pending)):
+            self.preview_release(token)
+            raise Unavailable("Check camera 5, arm and release the other controls")
+        kind = data.get("channel")
+        if data.get("phase") == "start":
+            if (self.active or self.preview or self.owner or data.get("generation") != self.generation):
+                raise Unavailable("Release and wait for current status")
+        elif data.get("phase") != "hold" or self.preview != (token, kind) or self.owner != "page":
+            raise Unavailable("Gesture ended. Press again.")
+        if kind == "af":
+            self.one_push()
+            return
+        if kind in ("meter", "card"):
+            if (not self.pictures or not self.pictures.ready(self) or now < self.next_wb
+                    or not getattr(self.atem, "card_available", False)):
+                raise Unavailable("Check the HDMI 6 Thunderbolt picture and wait for idle")
+            if kind == "meter":
+                self.atem.white_card(token)
+            else:
+                self.atem.white_card(token, data.get("proposal", []))
+                self.next_wb = now + 2
+            return
+        if kind == "awb":
+            if (now < self.next_wb or self.atem.pending is not None
+                    or not getattr(self.atem, "awb_available", False)):
+                raise Unavailable("Auto white balance unavailable or busy")
+            self.atem.auto_white_balance()
+            self.next_wb = now + 2
+            self.reason = "Auto white balance sent to HDMI 6. Check the picture."
+            return
+        x, y = data.get("x"), data.get("y")
+        if (kind not in CHANNELS or not all(type(v) in (int, float) and math.isfinite(v)
+                and abs(v) <= 1 for v in (x, y)) or (kind != "pan_tilt" and y)
+                or not (x or y)):
+            self.preview_release(token)
+            raise Unavailable("Invalid preview drive")
+        deadline = now + .22
+        jog = self.active.get(kind)
+        if kind == "focus":
+            if now < self.next_focus or getattr(self.atem, "pending", None) is not None:
+                if not jog:
+                    raise Unavailable("Focus busy")
+            else:
+                value = self.focus_offset(x * .25)
+                self.atem.send("focus", (value,))
+                self.next_focus = now + .10
+                self.active[kind] = Jog(deadline, (value,))
+                self.owner = "page"
+        elif kind == "zoom":
+            speed = math.copysign((3 + round(17 * abs(x))) / 32, x)
+            if jog:
+                if not self.raven.renew_zoom(speed, deadline, repeated=True):
+                    self.preview_release(token)
+                    raise Unavailable("Let zoom settle before reversing")
+                jog.command = (speed,)
+            else:
+                if self.raven.at_zoom_end(speed):
+                    raise Unavailable("Zoom limit reached")
+                Coordinator.move(self, "page", kind, speed, ms=220)
+        else:
+            gain = .68 / max(1, math.hypot(x,y))
+            Coordinator.move(self, "page", kind, x * gain, y * gain, ms=220)
+        self.preview = (token, kind)
+        self.active[kind].deadline = deadline
+        self.reason = "Preview control"
+
     def one_push(self):
+        self.preview_release()
         if self.testing:
             self.disarm(
                 "Sony input interrupted recall"
@@ -468,6 +562,7 @@ class SonyControl(Coordinator):
             or any(not math.isfinite(x) or abs(x) > 1 for x in values)
         ):
             raise Unavailable("Invalid Sony input")
+        self.preview_release()
         if self.testing:
             self.disarm("Sony input during automated test")
         if not step:
@@ -580,6 +675,7 @@ class SonyControl(Coordinator):
 
     def sequence_gap(self):
         # A missing packet could have been the release. Never infer it was a poll.
+        self.preview_release()
         if self.testing:
             self.disarm("Sony sequence gap during automated test")
         if self.store_wait:
@@ -684,7 +780,10 @@ class SonyControl(Coordinator):
                 state["disabled"].append("automatic preset recall")
         state["sony_control"] = {
             "tuning": self.tuning.copy() if self.presets is not None else None,
+            "card_available": bool(self.atem.ready and getattr(self.atem, "card_available", False)),
+            "card_sample": getattr(self.atem, "card_sample", None),
             "one_push_available": can_af,
+            "awb_available": bool(self.atem.ready and getattr(self.atem, "awb_available", False)),
             "one_push_requests": self.af_requests,
             "usual_focus_offset": self.focus_offset(0.25),
             "trimmed_focus_steps": self.trimmed_focus_steps,
