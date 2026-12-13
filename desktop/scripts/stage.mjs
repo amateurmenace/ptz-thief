@@ -164,7 +164,7 @@ for (const [key, [suffix, path]] of Object.entries(packages)) {
 }
 await add('THIRD-PARTY-NOTICES.txt', Buffer.from(notices))
 await add(moduleFile, companion)
-for (const doc of ['INSTALL.md', 'RELEASE-NOTES.md', 'COMPANION.md', 'BRIDGE.md']) {
+for (const doc of ['INSTALL.md', 'RELEASE-NOTES.md', 'COMPANION.md', 'BRIDGE.md', 'CONTROLLER-ATEM.md']) {
   const buf = await plain(join('docs', doc))
   check(doc, buf)
   await add(doc, buf)
@@ -205,6 +205,11 @@ if (target === 'all') {
     'native/sdk/BMDSwitcherAPIDispatch.cpp',
     'native/sdk/BMDSwitcherAPI.idl',
     'src/host/embedded.ts',
+    'src/core/drivers.ts',
+    'src/host/packages.ts',
+    'src/host/vendor.ts',
+    'test/drivers.test.ts',
+    'docs/CONTROLLER-ATEM.md',
     'src/ui/Tools.tsx',
     'docs/recall-lab.png',
     'docs/setup-check.png',

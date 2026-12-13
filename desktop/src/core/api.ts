@@ -1,3 +1,4 @@
+import type { Component, Check, InstallStatus } from './drivers.ts'
 import type { Adapter, Library, Plan, RouteCheck } from './profile.ts'
 import type { Snapshot } from './status.ts'
 import type { Start, Request, Result } from './engine.ts'
@@ -8,11 +9,12 @@ export type API = {
   saveText: (text: string) => Promise<boolean>
   exportTimes: (times: import('./transitions.ts').Times) => Promise<boolean>
   integrate: () => Promise<string>
-  drivers: () => Promise<{ mac: boolean; sdk: boolean; atem: boolean; video: boolean; preview: boolean }>
+  drivers: () => Promise<Check>
+  install: (component: Component) => Promise<string>
+  installState: () => Promise<InstallStatus | null>
+  cancelInstall: () => Promise<void>
   vendor: (which: 'atem' | 'video') => Promise<void>
-  lab: (
-    input: unknown,
-  ) => Promise<{
+  lab: (input: unknown) => Promise<{
     minimum: number
     total: number
     limited: boolean

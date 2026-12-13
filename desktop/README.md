@@ -1,12 +1,14 @@
 # PTZ Thief desktop
 
-[Installation](docs/INSTALL.md) · [Studio](docs/BRIDGE.md) · [Companion](docs/COMPANION.md) · [Engine](docs/ENGINE.md) · [Build and test](docs/RELEASING.md)
+[Installation](docs/INSTALL.md) · [Sony and ATEM setup](docs/CONTROLLER-ATEM.md) · [Studio](docs/BRIDGE.md) · [Companion](docs/COMPANION.md) · [Engine](docs/ENGINE.md) · [Build and test](docs/RELEASING.md)
 
 **Control → Start built-in bridge** starts the app's own Studio engine. **Connect to running bridge** remains available for an independently managed installation on the same computer. Only one session can own the rig.
 
 ![Control room](docs/control.png)
 
 The hardware profile targets Sony group 1 slot 5, RavenEye and HDMI 6 on an ATEM Mini Extreme ISO G2. The Sony speed inputs drive combined pan and tilt. The DJI motor turns the zoom ring. The focus knob and supported O.P.A.F. requests use the switcher's electronic camera-control interface. Each path checks the configured route. Simple RavenEye and short Sony sessions remain available for other profiles.
+
+**Control → Setup check** offers a guided Blackmagic download for missing software. Existing installations stay in place. Review the official installer before authorizing any system changes.
 
 ![Offline checks on a Mac with vendor components installed](docs/setup-check.png)
 

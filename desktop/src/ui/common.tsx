@@ -2,10 +2,12 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { X, Check, TriangleAlert, Info } from 'lucide-react'
 export function Dialog({
   title,
+  locked = false,
   close,
   children,
 }: {
   title: string
+  locked?: boolean
   close: () => void
   children: ReactNode
 }) {
@@ -20,13 +22,13 @@ export function Dialog({
       ref={ref}
       onCancel={(e) => {
         e.preventDefault()
-        close()
+        if (!locked) close()
       }}
       aria-label={title}
     >
       <header>
         <h2>{title}</h2>
-        <button className="icon" aria-label="Close" onClick={close}>
+        <button className="icon" aria-label="Close" disabled={locked} onClick={close}>
           <X />
         </button>
       </header>

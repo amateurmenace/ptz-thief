@@ -4,7 +4,7 @@ The bridge ships inside PTZ Thief. Use one session at a time. Keep the rig off a
 
 ## Inspect without moving
 
-1. Choose **Control → Setup check**. Follow [Installation](INSTALL.md) to save your rig and measured range. Select **Start built-in bridge** and review the handoff. Studio opens disarmed. For an already running external service, use **Connect to running bridge** instead.
+1. Choose **Control → Setup check**. Follow [Sony and ATEM setup](CONTROLLER-ATEM.md) and [Installation](INSTALL.md) to save your rig and measured range. Select **Start built-in bridge** and review the handoff. Studio opens disarmed. For an already running external service, use **Connect to running bridge** instead.
 2. Check **Sony 01-05**, the controller’s group and camera, RavenEye, the selected Sony input and the ATEM path. **Stop bridge** affects the connected rig. **Disconnect** shuts down the built-in engine. It leaves a separate operator’s external service running.
 3. For a picture on Mac, confirm Camera 6 is routed to ATEM Thunderbolt Out. Choose **Connect picture** while disarmed with controls released. The frame helper verifies the device and output. **Disconnect picture** clears temporary references. Windows lacks this capture helper.
 4. Check the **Presets** tab. Choose a thumbnail to select it locally. **Guide** asks the bridge for the difference from the saved position. Check the raw pan, tilt and zoom offsets. It does not initiate motion. For status alone, use the separate **Monitor** tab.

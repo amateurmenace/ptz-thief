@@ -2,6 +2,9 @@ import { registration, type Relay } from './relay.ts'
 import { copyFile, constants, writeFile } from 'node:fs/promises'
 import type { Display } from '../core/presenter.ts'
 import { offlineTimes } from '../core/transitions.ts'
+import { fetchInstaller } from './vendor.ts'
+import { install, SetupError } from './packages.ts'
+import { missing, sizeGB, type InstallStatus } from '../core/drivers.ts'
 import { Studio } from './studio.ts'
 import { Embedded, drivers, legacyRelay, lab } from './embedded.ts'
 import { createHash } from 'node:crypto'
@@ -25,6 +28,8 @@ let engine: Engine | undefined
 let studio: Studio | undefined
 const port = testing ? Number(process.env.PTZ_TEST_PORT || 1) : 8765
 let connecting = false
+let setup: InstallStatus | null = null
+let cancellation: AbortController | undefined
 const home = app.getPath('userData')
 const file = join(home, 'rigs-v2.json')
 const url = 'ptz://app/index.html'
@@ -122,6 +127,73 @@ function register() {
     }
   })
   handle('drivers', () => drivers(runtime))
+  handle('installState', () => setup)
+  handle('cancelInstall', () => {
+    if (setup?.phase !== 'installing') cancellation?.abort()
+  })
+  handle('install', async (component) => {
+    if (
+      smoke ||
+      testing ||
+      studio ||
+      engine ||
+      connecting ||
+      dirty ||
+      saving ||
+      computing ||
+      !win.isFocused()
+    )
+      return 'Finish editing and disconnect all sessions first.'
+    connecting = true
+    const cancel = (cancellation = new AbortController())
+    try {
+      const p = missing(await drivers(runtime), component)
+      if (!p) return 'Already detected or unavailable for this computer. No changes made.'
+      const idle = async () => {
+        const state = await poll(port, 650)
+        return !engine && !studio && !win.isDestroyed() && 'error' in state && state.error === 'offline'
+      }
+      if (!(await idle())) return 'Stop the separate bridge before installing system software.'
+      const confirm = await dialog.showMessageBox(win, {
+        type: 'question',
+        title: 'Blackmagic setup',
+        message: 'Download and install ' + p.title + '?',
+        detail:
+          'Download ' +
+          sizeGB(p) +
+          ' from Blackmagic Design for ' +
+          (p.platform === 'Windows' ? 'Windows x64' : 'Mac') +
+          '. The app will verify the package and open the official installer. Review its license and system prompts. Allow for downtime or a restart. Leave switcher firmware unchanged.',
+        buttons: ['Cancel', 'Download and install'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      if (confirm.response !== 1 || cancel.signal.aborted) return 'Cancelled. No changes made.'
+      setup = { component: p.component, phase: 'preparing' }
+      await install(
+        p,
+        cancel.signal,
+        (state) => {
+          setup = state
+        },
+        fetchInstaller,
+        async () => (await idle()) && !!missing(await drivers(runtime), p.component),
+      )
+      const after = await drivers(runtime)
+      return after[p.component]
+        ? 'Component detected. Recheck the connection after any requested restart.'
+        : 'Installation not confirmed. Finish any system prompts or requested restart, then check again.'
+    } catch (e) {
+      if (cancel.signal.aborted) return 'Cancelled before installation.'
+      return e instanceof SetupError
+        ? e.message
+        : 'Could not complete setup. Check your internet connection, available disk space and system approvals, or use Blackmagic Support.'
+    } finally {
+      setup = null
+      cancellation = undefined
+      connecting = false
+    }
+  })
   handle('vendor', async (which) => {
     if (testing || smoke || engine || studio || connecting || !win.isFocused()) return
     if (which === 'atem')
@@ -512,6 +584,7 @@ async function launch() {
     }
   })
   const end = () => {
+    if (setup?.phase !== 'installing') cancellation?.abort()
     void engine?.close()
     void studio?.interrupt('Control interrupted. Check the rig.')
   }
@@ -522,6 +595,15 @@ async function launch() {
   powerMonitor.on('suspend', end)
   powerMonitor.on('lock-screen', end)
   win.on('close', (event) => {
+    if (cancellation) {
+      event.preventDefault()
+      if (setup?.phase !== 'installing') cancellation.abort()
+      else
+        dialog.showMessageBoxSync(win, {
+          message: 'Finish or cancel the Blackmagic installer, then close PTZ Thief.',
+        })
+      return
+    }
     if (studio) {
       event.preventDefault()
       const active = studio

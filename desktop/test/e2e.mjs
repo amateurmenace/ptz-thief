@@ -88,7 +88,48 @@ try {
   await page.getByText('Built-in engine and ATEM SDK', { exact: true }).waitFor()
   assert.match(await page.locator('.component-row').first().innerText(), /Detected/)
   await shot('setup-check')
+  assert.equal(await page.evaluate(() => window.ptz.installState()), null)
+  assert.match(await page.evaluate(() => window.ptz.install('atem')), /disconnect all sessions/)
+  await page.getByText('Sony controller & ATEM setup', { exact: true }).click()
+  await page.getByText('Check camera 5.', { exact: true }).waitFor()
+  assert.equal(await page.locator('dialog').evaluate((d) => d.scrollWidth <= d.clientWidth), true)
+  await page.getByText('Sony controller & ATEM setup', { exact: true }).click()
   await button('Close').click()
+  // Exercise both missing component actions with simulated IPC only.
+  await app.evaluate(({ ipcMain }) => {
+    const check = { mac: true, sdk: true, atem: false, video: false, preview: true }
+    let finish
+    for (const name of ['drivers', 'install', 'installState', 'cancelInstall']) ipcMain.removeHandler(name)
+    ipcMain.handle('drivers', () => check)
+    ipcMain.handle('install', (_event, id) => {
+      if (id === 'atem')
+        return new Promise((resolve) => {
+          finish = resolve
+        })
+      if (id !== 'video') throw Error('Unknown component')
+      check.video = true
+      return 'Component detected in test.'
+    })
+    ipcMain.handle('installState', () => ({ component: 'atem', phase: 'downloading', percent: 34 }))
+    ipcMain.handle('cancelInstall', () => finish('Test cancelled before installation.'))
+  })
+  await button('Setup check').click()
+  await text('Desktop Video 16.6 · 1.05 GB').waitFor()
+  assert.equal(await button('Download & install').count(), 2)
+  await shot('setup-missing')
+  await button('Download & install').first().click()
+  await text('Downloading · 34%').waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await button('Close').isDisabled(), true)
+  await button('Cancel setup').click()
+  await text('Test cancelled before installation.').waitFor()
+  await button('Download & install').last().click()
+  await text('Component detected in test.').waitFor()
+  assert.equal(await button('Download & install').count(), 1)
+  assert.match(await page.locator('.component-row').last().innerText(), /Detected/)
+  await button('Close').click()
+  await app.close()
+  await start()
   await button('Recall lab').click()
   await button('Run simulation').click()
   await page.locator('.lab-output').waitFor({ timeout: 45000 })

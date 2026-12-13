@@ -4,9 +4,48 @@ import { Dialog, Notice } from './common.tsx'
 import { offlineTimes, parseTime } from '../core/transitions.ts'
 
 type Props = { close: () => void }
+import type { Check, Component, InstallStatus } from '../core/drivers.ts'
+import { missing, sizeGB } from '../core/drivers.ts'
+
+function QuickSetup() {
+  return (
+    <details className="rig-instructions">
+      <summary>Sony controller &amp; ATEM setup</summary>
+      <ol>
+        <li>
+          <b>Confirm the picture.</b> Off air, open ATEM Software Control on the switcher’s address.
+          Identify the Pocket 6K on HDMI 6. On Camera 6, make a small manual focus adjustment. Confirm
+          sharpness changes and the zoom ring stays still.
+        </li>
+        <li>
+          <b>Save the rig.</b> In Rig setup, enter the Sony controller IP and this computer’s production
+          Ethernet IP. Use group 1, camera 5 and UDP 52381. Save the RavenEye Wi-Fi path and ATEM route
+          separately. Check the mounted lens marks.
+        </li>
+        <li>
+          <b>Check camera 5.</b> If 01-05 already points to this computer, leave it alone. For an empty
+          slot, use the controller guide before connecting. Discovery requires a temporary responder. Never
+          move camera 4 into slot 5.
+        </li>
+        <li>
+          <b>Connect disarmed.</b> Quit Ronin at handoff. Choose Control → Start built-in bridge. Check
+          routes. On a Mac, verify Thunderbolt Out shows Camera 6, then select Connect picture.
+        </li>
+        <li>
+          <b>Try the controls.</b> Center the joystick and select group 1, camera 5. Check that 5 is yellow
+          and travel is clear. Choose Arm Sony. Try one small move and release. W widens, T tightens, FOCUS
+          adjusts the lens. Stop before switching cameras.
+        </li>
+      </ol>
+    </details>
+  )
+}
 export function SetupCheck({ close }: Props) {
-  const [results, set] = useState<Awaited<ReturnType<typeof window.ptz.drivers>>>()
+  const [results, set] = useState<Check>()
   const [error, fail] = useState(false)
+  const [busy, work] = useState<Component>()
+  const [status, report] = useState<InstallStatus | null>(null)
+  const [message, say] = useState('')
   const check = () => {
     set(undefined)
     fail(false)
@@ -16,46 +55,127 @@ export function SetupCheck({ close }: Props) {
       .catch(() => fail(true))
   }
   useEffect(check, [])
-  const item = (ok: boolean, name: string, detail: string, link?: 'atem' | 'video') => (
-    <div className="component-row">
-      {ok ? <CheckCircle2 color="#68dcb3" /> : <Circle color="#f4b764" />}
-      <div>
-        <b>{name}</b>
-        <p>
-          {ok ? 'Detected' : 'Missing'} · {detail}
-        </p>
+  useEffect(() => {
+    if (!busy) return
+    let watching = true
+    const poll = setInterval(
+      () =>
+        void window.ptz
+          .installState()
+          .then((s) => {
+            if (watching) report(s)
+          })
+          .catch(() => {}),
+      350,
+    )
+    return () => {
+      watching = false
+      clearInterval(poll)
+    }
+  }, [busy])
+  async function install(component: Component) {
+    if (busy) return
+    work(component)
+    say('')
+    try {
+      say(await window.ptz.install(component))
+    } catch {
+      say('Could not start setup. Check again or visit Blackmagic Support.')
+    } finally {
+      report(null)
+      work(undefined)
+      check()
+    }
+  }
+  const item = (ok: boolean, name: string, detail: string, link?: Component) => {
+    const plan = results && missing(results, link)
+    return (
+      <div className="component-row">
+        {ok ? <CheckCircle2 color="#68dcb3" /> : <Circle color="#f4b764" />}
+        <div>
+          <b>{name}</b>
+          <p>
+            {ok ? 'Detected' : 'Missing'} · {detail}
+          </p>
+          {plan && (
+            <p>
+              {plan.title} · {sizeGB(plan)}
+            </p>
+          )}
+        </div>
+        {link && (
+          <div className="setup-actions">
+            {plan && (
+              <button disabled={!!busy} className="primary" onClick={() => void install(link)}>
+                Download &amp; install
+              </button>
+            )}
+            <button
+              disabled={!!busy}
+              aria-label={name + ' support'}
+              onClick={() => void window.ptz.vendor(link)}
+            >
+              Blackmagic <ExternalLink />
+            </button>
+          </div>
+        )}
       </div>
-      {link && (
-        <button onClick={() => void window.ptz.vendor(link)}>
-          Blackmagic <ExternalLink />
-        </button>
-      )}
-    </div>
-  )
+    )
+  }
+  const phase = status?.phase
+  const installing = phase === 'installing'
   return (
-    <Dialog title="Setup check" close={close}>
-      <p>Check this computer without contacting a camera or changing the network.</p>
+    <Dialog title="Setup check" close={close} locked={!!busy}>
+      <p>Check this computer locally. Downloads start only after confirmation.</p>
       {results ? (
-        <>
+        <section>
           {item(results.sdk, 'Built-in engine and ATEM SDK', 'Included in PTZ Thief')}
-          {item(results.atem, 'ATEM Switchers', 'Required for HDMI 6 focus in Studio', 'atem')}
+          {item(results.atem, 'ATEM Switchers', 'Used for HDMI 6 focus in Studio', 'atem')}
           {results.mac && results.preview ? (
-            item(results.video, 'Desktop Video', 'Required for Thunderbolt preview and snapshots', 'video')
+            item(results.video, 'Desktop Video', 'Used for Thunderbolt preview and snapshots', 'video')
           ) : (
             <Notice>
               Thunderbolt preview and picture checks require macOS 14 or newer on a compatible Mac.
             </Notice>
           )}
-          <p>
-            Use the Blackmagic links for the vendor installers. Follow any system approval or restart
-            prompts, then check again. Detection checks local files or registration only. Studio checks the
-            device on connection.
-          </p>
-        </>
+          {!results.sdk && <Notice>Reinstall PTZ Thief to restore the built-in engine and SDK.</Notice>}
+        </section>
       ) : (
         <p>{error ? 'Could not check installed software.' : 'Checking…'}</p>
       )}
-      <button onClick={check}>Check again</button>
+      {busy ? (
+        <div className="setup-progress" role="status">
+          <b>{busy === 'atem' ? 'ATEM Switchers' : 'Desktop Video'}</b>
+          <p>
+            {installing
+              ? 'Finish the Blackmagic installer and close it to check again.'
+              : phase === 'checking'
+                ? 'Unpacking and checking the publisher…'
+                : phase === 'downloading'
+                  ? 'Downloading · ' + status?.percent + '%'
+                  : 'Preparing the official download…'}
+          </p>
+          <progress max="100" value={status?.percent} />
+          {!installing && <button onClick={() => void window.ptz.cancelInstall()}>Cancel setup</button>}
+        </div>
+      ) : (
+        <>
+          {message && <Notice>{message}</Notice>}
+          <p>
+            Detection checks local files or registration. Studio checks the device when you connect. Follow
+            any system approval or restart prompts.
+          </p>
+          <button
+            onClick={() => {
+              say('')
+              check()
+            }}
+          >
+            Check again
+          </button>
+          <QuickSetup />
+        </>
+      )}
     </Dialog>
   )
 }

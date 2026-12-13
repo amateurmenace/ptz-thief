@@ -1,6 +1,6 @@
 # PTZ Thief · Operator guide
 
-**0.6.0 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
+**0.6.1 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
 
 ## Install
 
@@ -13,9 +13,25 @@ The Mac build uses an ad hoc signature and has no notarization. Windows Setup is
 
 The Universal Mac app includes native Apple silicon code. If you have a previous Intel-only test copy, quit it and replace that copy with the Universal app. In Finder, select the app and choose File → Get Info. Check for **Application (Universal)** and leave **Open using Rosetta** unchecked if shown. [Apple explains the Intel app warning](https://support.apple.com/en-us/102527).
 
+## Blackmagic setup
+
+Open **Control → Setup check**. Checking is local. Detected components are left alone. The SDK interfaces, helpers and bridge ship with PTZ Thief. A missing built-in engine or SDK requires a fresh copy of PTZ Thief.
+
+| Component | Use | Download | Suggested free space |
+| --- | --- | --- | --- |
+| [ATEM Switchers 10.4](https://www.blackmagicdesign.com/support/family/atem-live-production-switchers) | Studio electronic focus | Mac 5.19 GB or Windows x64 4.96 GB | 16 GB |
+| [Desktop Video 16.6](https://www.blackmagicdesign.com/support/family/capture-and-playback) | Thunderbolt picture, snapshots and frame checks on a compatible Mac | Mac 1.05 GB | 7 GB |
+
+1. Schedule downtime, save edits and disconnect all bridge sessions. Keep internet access for the download. Choose **Download & install** beside a missing component, review the version and size, then confirm.
+2. PTZ Thief uses Blackmagic's public **Download Only** action for that platform. It checks available space, the download host, archive name, exact byte count, expected contents and installer publisher. You can cancel before the installer opens.
+3. Review the official installer. You control license acceptance, system authorization, extension approval and restart. Leave any switcher firmware update for a separate maintenance decision. Close the installer when done. Reopen PTZ Thief after any requested restart and select **Check again**.
+4. If the vendor changes its downloads, the system blocks an installer or your hardware requires a different release, use the **Blackmagic** button to review the vendor's requirements. A detection check finds the runtime file or Windows registration. Confirm actual device operation in [Sony and ATEM setup](CONTROLLER-ATEM.md).
+
+These specific versions match the commissioning environment. The app never updates detected software, changes switcher firmware or submits a registration form. The guided installation feature still needs a full clean-machine test on each platform.
+
 ## Prompter and Clock
 
-Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.6.0. **Prompter** and **Clock** appear next to **Monitor**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
+Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.6.1. **Prompter** and **Clock** appear next to **Monitor**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
 
 1. Choose **Prompter**. Clear the sample, paste your own script or choose **Import .txt**. Use plain text up to 60,000 characters. Edits pause the prompter and return to the start. **Save .txt** exports a copy. To move a script from BIG Studio, save it there and import the file here.
 2. Adjust text size, reading line, speed and mirror settings. Use **Play** and **Pause**. Outside the editor, press Space to toggle playback, up or down to change speed and left or right to move between paragraphs. Word speed is an estimate. Check text orientation on the glass.
@@ -30,7 +46,7 @@ Choose **Control → Preset times**. Enter the camera ID, choose a destination f
 ## Start the built-in bridge
 
 1. Choose **Control → Setup check**. Both installers include the private runtime, the Blackmagic ATEM Switchers SDK 10.4 interfaces and PTZ Thief helpers. No development kit or Terminal session is needed.
-2. For Studio focus, install [ATEM Switchers](https://www.blackmagicdesign.com/support/family/atem-live-production-switchers) for your OS. On a compatible Mac, install [Blackmagic Desktop Video](https://www.blackmagicdesign.com/support/family/capture-and-playback) to enable Thunderbolt video. Follow the vendor's prompts for system software approval or a restart. Choose **Check again**. See the [ATEM Mini manual](https://documents.blackmagicdesign.com/UserManuals/ATEM_Mini_Manual.pdf#page=53). Leave working firmware, wiring and calibration alone.
+2. For missing components, use [Blackmagic setup](#blackmagic-setup). Follow [Sony and ATEM setup](CONTROLLER-ATEM.md) to check registration and electronic focus.
 3. Save the Sony, RavenEye and ATEM routes in **Rig setup** and the measured range under **Lens marks**. Verify each path on this machine. Confirm Sony group 1 camera 5 and ATEM input 6 independently. Use **Rehearsal** if you are offline.
 4. With the rig off air and clear, close Ronin and the previous control service. Choose **Control → Start built-in bridge**. Review the destinations and confirm only after verifying the current lens mounting and electronic focus baseline. Connecting starts disarmed. **Disconnect** closes the engine. Use **Escape** to request a stop and disarm.
 5. On Mac, check that ATEM Thunderbolt Out shows Camera 6 and choose **Connect picture** while stopped. Allow camera access for the frame helper if prompted. The app never switches ATEM outputs. Windows x64 includes the experimental COM focus path. Thunderbolt pictures and picture-based verification are Mac only.

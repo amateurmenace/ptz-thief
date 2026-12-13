@@ -1343,3 +1343,45 @@ kbd {
   height: auto;
   margin: 10px 0;
 }
+dialog:has(.component-row) {
+  width: min(596px, 94%);
+}
+.component-row > .setup-actions {
+  flex: 0 0 auto;
+  display: grid;
+  justify-items: stretch;
+  gap: 7px;
+}
+.setup-actions button {
+  font-size: 13px;
+  justify-content: center;
+}
+.setup-progress {
+  display: grid;
+  gap: 9px;
+}
+.setup-progress progress {
+  width: 100%;
+  accent-color: var(--lime);
+}
+.rig-instructions {
+  border-top: 1px solid #ffffff21;
+  padding: 16px 0 0;
+}
+.rig-instructions summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.rig-instructions ol {
+  padding: 0 0 0 21px;
+  margin: 14px 0 0;
+}
+.rig-instructions li {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0 0 12px;
+  color: #c1cad4;
+}
+.rig-instructions li b {
+  color: var(--fg);
+}

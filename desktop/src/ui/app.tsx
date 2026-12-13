@@ -336,9 +336,9 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           </p>
           <h3>Start Studio</h3>
           <p>
-            Use Setup check to check Blackmagic software. Save a rig and its measured lens marks, close
-            Ronin, then choose Start built-in bridge. The camera connects disarmed. Disconnect closes the
-            built-in engine.
+            Choose Control → Setup check for the Sony and ATEM setup guide and any missing Blackmagic
+            software. Save a rig and its measured lens marks, close Ronin, then choose Start built-in
+            bridge. The camera connects disarmed. Disconnect closes the built-in engine.
           </p>
           <h3>Connect to a running bridge</h3>
           <p>

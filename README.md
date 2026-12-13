@@ -2,11 +2,13 @@
 
 A desktop control room for a Sony RM-IP500, DJI RS 3 Pro with RavenEye and a Blackmagic Pocket Cinema Camera 6K. One app contains the bridge, saved rigs, operator controls, a teleprompter and a studio clock.
 
-[Download the macOS or Windows preview](https://github.com/amateurmenace/ptz-thief/releases/tag/v0.6.0) · [Installation](desktop/docs/INSTALL.md) · [Studio operator guide](desktop/docs/BRIDGE.md) · [Companion](desktop/docs/COMPANION.md)
+[Download the macOS or Windows preview](https://github.com/amateurmenace/ptz-thief/releases/tag/v0.6.0) · [Installation](desktop/docs/INSTALL.md) · [Sony and ATEM setup](desktop/docs/CONTROLLER-ATEM.md) · [Studio operator guide](desktop/docs/BRIDGE.md) · [Companion](desktop/docs/COMPANION.md)
 
 ![PTZ Thief control room](desktop/docs/control.png)
 
 ## First run
+
+The 0.6.1 source preview adds **Download & install** for missing Blackmagic components and a **Sony controller & ATEM setup** checklist. The linked 0.6.0 release offers manual download links. Review official installer prompts before making any system changes.
 
 Open **Control → Setup check** to see which components the computer has. **Rehearsal** and **Recall lab** work offline. For a commissioned rig, save the routes and measured lens marks, then choose **Start built-in bridge**. It connects disarmed. There is no separate Python or server installation.
 
