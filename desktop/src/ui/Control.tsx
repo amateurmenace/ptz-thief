@@ -233,6 +233,11 @@ export function Control({
   const alert = problem && (
     <Notice tone="bad">
       {problem}
+      {!s && /macOS.*Local Network/i.test(problem) && (
+        <button className="fix-setup" onClick={() => void window.ptz.revealApp()}>
+          Show this copy in Finder
+        </button>
+      )}
       {!s && canGuide && (
         <button
           className="fix-setup"

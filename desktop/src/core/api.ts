@@ -38,6 +38,7 @@ export type API = {
   save: (library: Library) => Promise<void>
   poll: () => Promise<Snapshot>
   inspect: (key: import('./profile.ts').RouteKey, plan: Plan) => Promise<{ ok: boolean; message: string }>
+  revealApp: () => Promise<void>
   networkSettings: () => Promise<void>
   adapters: () => Promise<Adapter[]>
   check: (plan: Plan) => Promise<RouteCheck[]>

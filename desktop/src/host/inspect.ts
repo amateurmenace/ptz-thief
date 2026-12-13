@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { setTimeout as pause } from 'node:timers/promises'
 import { join } from 'node:path'
 import { adapters, sourceFor } from './service.ts'
 import { ipv4, matchRoute, routes, type Plan, type RouteKey, type Adapter } from '../core/profile.ts'
 import { drivers } from './embedded.ts'
 
 export const permission =
-  'macOS blocked Local Network access. Open System Settings → Privacy & Security → Local Network and allow PTZ Thief. Then check the connection again.'
+  'macOS still reports restricted Local Network access. If already allowed, reopen this copy and use Guided setup → Check saved connections. Otherwise enable it in System Settings → Privacy & Security → Local Network for PTZ Thief.'
 export function issue(code: number) {
   switch (code) {
     case 3:
@@ -22,7 +23,7 @@ export function issue(code: number) {
     case 20:
       return permission
     case 21:
-      return 'macOS could not confirm a network path yet. Check Local Network access for PTZ Thief, then try again.'
+      return 'The network path is still unavailable. Check the selected adapter and address, then retry.'
     default:
       return 'Could not verify the ATEM. Check the adapter, switcher address and ATEM Software Control.'
   }
@@ -38,6 +39,28 @@ export function onSubnet(local: Adapter, peer: string) {
   )
 }
 const port = { sony: '52381', raveneye: '9005', atem: '9910' }
+// Only retry the read-only UDP path check. Never retry an SDK call,
+// bridge start, permission change or camera command.
+export async function checkMacPath(
+  key: RouteKey,
+  probe: () => Promise<void>,
+  delay: () => Promise<void> = () => pause(400),
+) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await probe()
+      return
+    } catch (e) {
+      const code = Number((e as NodeJS.ErrnoException)?.code)
+      if (code !== 20 && code !== 21)
+        throw Error(
+          routes[key].name + ' · Could not run the local network check. Verify the installed app.',
+        )
+      if (attempt === 1) throw Error(routes[key].name + ' · ' + issue(code))
+      await delay()
+    }
+  }
+}
 async function native(root: string, ip: string, op: 'inspect' | 'check-path', target: string) {
   try {
     const { stdout } = await promisify(execFile)(join(root, 'atem-focus'), [ip, op, target], {
@@ -48,11 +71,16 @@ async function native(root: string, ip: string, op: 'inspect' | 'check-path', ta
     })
     return stdout.trim()
   } catch (e) {
+    if (op === 'check-path') throw e
     throw Error(issue(Number((e as NodeJS.ErrnoException).code)))
   }
 }
 export async function macAccess(root: string, key: RouteKey, ip: string) {
-  if (process.platform === 'darwin') await native(root, ipv4.parse(ip), 'check-path', port[key])
+  if (process.platform !== 'darwin') return
+  const peer = ipv4.parse(ip)
+  await checkMacPath(key, async () => {
+    await native(root, peer, 'check-path', port[key])
+  })
 }
 export async function inspect(root: string, key: RouteKey, plan: Plan) {
   const peer = ipv4.parse(plan[routes[key].ip])

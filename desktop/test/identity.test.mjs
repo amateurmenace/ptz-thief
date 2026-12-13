@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { launcherIds } from '../scripts/build-id.mjs'
-import { onSubnet, issue } from '../src/host/inspect.ts'
+import { onSubnet, issue, checkMacPath } from '../src/host/inspect.ts'
 test('selects only two distinct LC_UUID fields in a universal launcher', () => {
   const buf = Buffer.alloc(176)
   buf.writeUInt32BE(0xcafebabe)
@@ -44,4 +44,52 @@ test('permission diagnostics and route checks keep device failures distinct', ()
   for (const other of ['198.51.99.110', '198.51.103.255', '198.51.100.0', 'bad'])
     assert.ok(!onSubnet(eth, other))
   assert.ok(!onSubnet({ ...eth, prefix: '24' }, '198.51.100.110'))
+})
+
+test('a transient Local Network denial or missing path can recover on one fresh check', async () => {
+  for (const code of [20, 21]) {
+    const calls = []
+    await checkMacPath(
+      'atem',
+      async () => {
+        calls.push('path')
+        if (calls.length === 1) throw Object.assign(Error(), { code })
+      },
+      async () => {
+        calls.push('settle')
+      },
+    )
+    assert.deepEqual(calls, ['path', 'settle', 'path'])
+  }
+})
+test('Mac retries are bounded, preserve the latest reason and never retry unrelated failures', async () => {
+  for (const [codes, match] of [
+    [[20, 20], /ATEM.*already allowed/],
+    [[20, 21], /ATEM.*path is still unavailable/],
+    [[21, 20], /ATEM.*Privacy & Security/],
+    [['ENOENT'], /installed app/],
+    [[4], /installed app/],
+  ]) {
+    let i = 0
+    await assert.rejects(
+      checkMacPath(
+        'atem',
+        async () => {
+          throw Object.assign(Error(), { code: codes[i++] })
+        },
+        async () => {},
+      ),
+      match,
+    )
+    assert.equal(i, codes.length)
+  }
+  let count = 0
+  await checkMacPath(
+    'sony',
+    async () => {
+      count++
+    },
+    async () => assert.fail('no delay on success'),
+  )
+  assert.equal(count, 1)
 })

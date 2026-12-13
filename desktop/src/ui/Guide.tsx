@@ -297,10 +297,13 @@ export function Guide({ lib, rig, commit, dirty, busy, close, first }: Props) {
         ) : result ? (
           <Notice tone={result.ok ? 'good' : 'bad'}>{result.message}</Notice>
         ) : null}
-        {drivers?.mac && result && !result.ok && (
-          <button onClick={() => void window.ptz.networkSettings()}>
-            Open Local Network settings <ExternalLink />
-          </button>
+        {drivers?.mac && result && !result.ok && /local network/i.test(result.message) && (
+          <div className="walk-actions">
+            <button onClick={() => void window.ptz.networkSettings()}>
+              Open Local Network settings <ExternalLink />
+            </button>
+            <button onClick={() => void window.ptz.revealApp()}>Show this copy in Finder</button>
+          </div>
         )}
       </>
     )
@@ -491,7 +494,15 @@ export function Guide({ lib, rig, commit, dirty, busy, close, first }: Props) {
                         declined, enable <b>PTZ Thief</b> in System Settings → Privacy &amp; Security →
                         Local Network. Return here and repeat the check.
                       </p>
-                      <div>
+                      <p>
+                        Already allowed or seeing multiple copies? Leave the switches alone. Locate this
+                        copy, reopen it, then choose <b>Your rig → Check saved connections</b>. This checks
+                        access with controls off.
+                      </p>
+                      <div className="walk-actions">
+                        <button onClick={() => void window.ptz.revealApp()}>
+                          Show this copy in Finder
+                        </button>
                         <button onClick={() => void window.ptz.networkSettings()}>
                           Open Local Network settings <ExternalLink />
                         </button>

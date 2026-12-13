@@ -74,6 +74,7 @@ try {
   }
   await route('192.0.2.10', '192.0.2.2', 'Check Sony route')
   await btn('Open Local Network settings').waitFor()
+  await btn('Show this copy in Finder').waitFor()
   await shot('blocked')
   await btn('Check Sony route').click()
   await guide.getByText('Simulated route matched.').waitFor()

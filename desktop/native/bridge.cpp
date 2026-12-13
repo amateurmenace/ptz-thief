@@ -25,18 +25,23 @@ static int checkPath(const char *ip, const char *port) {
         if (state == nw_connection_state_ready) result = 0;
         else if (state == nw_connection_state_waiting || state == nw_connection_state_failed) {
             auto path = nw_connection_copy_current_path(connection);
-            if (path && nw_path_get_unsatisfied_reason(path) == nw_path_unsatisfied_reason_local_network_denied)
-                result = 20;
+            result = path && nw_path_get_unsatisfied_reason(path) == nw_path_unsatisfied_reason_local_network_denied
+                         ? 20 : 21;
             if (path) nw_release(path);
-            if (state == nw_connection_state_waiting && result != 20) return;
+            // Waiting is recoverable, including while macOS refreshes the
+            // responsible application's identity or presents the consent sheet.
+            if (state == nw_connection_state_waiting) return;
         } else return;
         finished = true;
         dispatch_semaphore_signal(done);
     });
     nw_connection_start(connection);
     auto timeout = dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC));
+    // Freeze the last observed reason on the state queue. In particular, a
+    // late callback must not race the caller reading the timeout result.
+    if (timeout) dispatch_sync(queue, ^{ finished = true; });
     nw_connection_cancel(connection);
-    return timeout ? 21 : result;
+    return result;
 }
 #include <cmath>
 #include <cstdio>

@@ -27,6 +27,10 @@ On a clean test machine, with no live rig or other bridge, check that only missi
 
 The Universal launcher ships with two Electron build UUIDs shared by unrelated products. After fuse configuration and before signing, scripts/build-id.mjs gives each architecture a distinct build UUID derived from its original UUID, app identifier, version and packaged archive. The packager verifies both values after signing. Verify permission attribution on a clean Mac. Use an Apple-issued signing identity for distribution. See [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) and [TN3178](https://developer.apple.com/documentation/technotes/tn3178-checking-for-and-resolving-build-uuid-problems).
 
+On macOS, keep one installed copy for day-to-day use. Store earlier releases as disk images instead of launching several extracted bundles with the same name. Apple describes [why multiple versions can confuse Local Network settings](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) and [why ad hoc code identities change across builds](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). Fresh build UUIDs cannot supply a stable signing identity.
+
+The native UDP check waits up to three seconds for a path, including during a permission prompt. The desktop retries that read-only check once for a denied or unavailable path. Before starting the built-in bridge, it revalidates routes and the relay. Never retry camera commands, change privacy preferences, reuse another executable's UUID or disable network protections as part of a diagnostic.
+
 For attended verification, quit PTZ Thief and other bridge sessions. With a saved Studio profile on a Mac, run the following command against an installed copy. It checks only the selected rig's paths and reads HDMI 6 capabilities. A first permission prompt can interrupt the check. Allow PTZ Thief, then repeat. The output contains local addresses and should stay private.
 
 ```sh

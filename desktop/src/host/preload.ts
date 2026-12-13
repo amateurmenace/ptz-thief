@@ -28,6 +28,7 @@ const api: API = {
   save: (data) => call('save', data),
   poll: () => call('poll'),
   inspect: (key, plan) => call('inspect', key, plan),
+  revealApp: () => call('revealApp'),
   networkSettings: () => call('networkSettings'),
   adapters: () => call('adapters'),
   check: (plan) => call('check', plan),

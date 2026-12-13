@@ -278,7 +278,14 @@ function register() {
       if (!active() || !isDeepStrictEqual(relay, await findRelay()))
         return 'Connection changed. Check the rig and retry.'
       await macAccess(runtime, 'atem', plan.atem_ip)
-      if (!active()) return 'Confirm the macOS permission, then start the bridge again.'
+      if (!active()) return 'Return to PTZ Thief and click Connect again. Controls are off.'
+      const refreshed = await paths(plan, true, await adapters(), undefined, true)
+      if (
+        !isDeepStrictEqual(routes, refreshed) ||
+        !isDeepStrictEqual(relay, await findRelay()) ||
+        !active()
+      )
+        return 'Network or relay changed during the check. Click Connect again.'
       pipe = new Embedded(runtime)
       await pipe.start({
         plan,
@@ -492,6 +499,21 @@ function register() {
     return (request ??= poll(port).finally(() => {
       request = undefined
     }))
+  })
+  handle('revealApp', () => {
+    if (
+      process.platform !== 'darwin' ||
+      !app.isPackaged ||
+      smoke ||
+      testing ||
+      engine ||
+      studio ||
+      connecting ||
+      !win.isFocused()
+    )
+      return
+    const bundle = join(app.getPath('exe'), '..', '..', '..')
+    if (bundle.endsWith('.app')) shell.showItemInFolder(bundle)
   })
   handle('networkSettings', async () => {
     if (
