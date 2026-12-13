@@ -1,6 +1,11 @@
 name: PTZ Thief desktop candidates
 on:
   workflow_dispatch:
+    inputs:
+      windows_candidate:
+        description: Verify the pinned Windows installer and portable kit
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'desktop/**'
@@ -9,6 +14,7 @@ permissions:
   contents: read
 jobs:
   build:
+    if: ${{ !inputs.windows_candidate }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,3 +73,82 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+  windows-candidate:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_candidate
+    name: Test the Windows x64 downloads
+    runs-on: windows-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Fetch and verify the two pinned candidate assets
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Receive-CandidateFile([string]$id, [string]$name, [string]$sha) {
+            $endpoint = "repos/$env:GITHUB_REPOSITORY/releases/assets/$id"
+            gh api "$endpoint" -H 'Accept: application/octet-stream' > "$name"
+            if ($LASTEXITCODE -ne 0) { throw "Asset unavailable for $name" }
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash -ne $sha) {
+              throw "Checksum failed for $name"
+            }
+            Write-Host "Verified $name"
+          }
+          Receive-CandidateFile '873174035' 'NUC.zip' '9c14f31e253ec9d336195c532d92e214d402754b92e5b063e8dfcf26a1e06d36'
+          Receive-CandidateFile '873174041' 'Setup.exe' 'cd757f2b1eed4d9a46e5868baab647231aaedc6525094628b6556a38ba74a943'
+      - name: Check portable runtime, simulated CAN exchange and Studio server
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive -LiteralPath 'NUC.zip' -DestinationPath 'Test NUC'
+          $root = (Resolve-Path 'Test NUC').Path
+          $python = Join-Path $root 'runtime\python.exe'
+          if (Test-Path (Join-Path $root 'gateway.json')) { throw 'Unexpected active configuration' }
+          # Run from outside the kit folder, as in a service session.
+          & $python -B -m bigptz.win_gateway --self-test
+          if ($LASTEXITCODE -ne 0) { throw 'Simulation failed' }
+          & $python -B -c 'import sys, msvcrt; from bigptz.win_usb import backend; assert sys.platform == "win32" and backend() is not None'
+          if ($LASTEXITCODE -ne 0) { throw 'USB backend failed to load' }
+          $server = Start-Process -FilePath $python -ArgumentList '-B -m studio --port 18766' -PassThru
+          try {
+            $base = 'http://127.0.0.1:18766'
+            $page = $null
+            foreach ($attempt in 1..20) {
+              if ($server.HasExited) { throw 'Studio exited before startup' }
+              try { $page = Invoke-WebRequest -Uri "$base/" -TimeoutSec 2; break }
+              catch { Start-Sleep -Milliseconds 300 }
+            }
+            if (!$page -or $page.Content -notmatch 'Teleprompter') { throw 'Missing desk' }
+            foreach ($file in 'desk.css','desk.js','timing.js','media.js') {
+              if ((Invoke-WebRequest -Uri "$base/$file").StatusCode -ne 200) { throw "Missing $file" }
+            }
+            if ((Invoke-RestMethod -Uri "$base/api/tally").source -ne 'disabled') {
+              throw 'Expected disabled tally'
+            }
+            Write-Host 'Studio passed on loopback with tally disabled'
+          } finally {
+            if (!$server.HasExited) { Stop-Process -Id $server.Id -Force }
+          }
+      - name: Install, test offline rehearsal, reinstall and remove the desktop app
+        if: success() || (failure() && steps.download.outcome == 'success')
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:LOCALAPPDATA 'Programs\PTZ Thief'
+          if (Test-Path $base) { throw 'Expected a clean hosted runner' }
+          $app = Join-Path $base 'PTZ Thief.exe'
+          foreach ($attempt in 1..2) {
+            $install = Start-Process -FilePath (Resolve-Path 'Setup.exe').Path -ArgumentList '/S' -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw 'Setup failed' }
+            $profile = Join-Path $env:RUNNER_TEMP "offline-$attempt"
+            $options = '--self-check --user-data-dir="' + $profile + '"'
+            $check = Start-Process -FilePath $app -ArgumentList $options -Wait -PassThru
+            if ($check.ExitCode -ne 0) { throw 'Desktop self-check failed' }
+            Write-Host "Pass $attempt completed"
+          }
+          $remove = Start-Process -FilePath (Join-Path $base 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($remove.ExitCode -ne 0 -or (Test-Path $app)) { throw 'Uninstall failed' }
