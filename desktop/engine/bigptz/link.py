@@ -28,7 +28,11 @@ ZOOM_MAX_LEAD = 160
 LINK_SILENCE = 0.450
 
 
-class RavenSilence(Unavailable):
+class ReceiveInterruption(Unavailable):
+    """Only eligible for disarmed, same-socket verification."""
+
+
+class RavenSilence(ReceiveInterruption):
     """A receive timeout with no evidence of an invalid transport sequence."""
 
 
@@ -58,6 +62,9 @@ class RavenSession:
         self.zoom_trace = None
         self.ping_sequence = None
         self.last_invalid = None
+        self.tx_gap_until = None
+        self.invalid_streak = 0
+        self.last_datagram = self.timeout_detail = None
         self.heartbeat_ms = None
         self.socket = None
         self.path = self.expected_path = None
@@ -82,6 +89,11 @@ class RavenSession:
         self.counts["submitted"] += 1
 
     def connect(self):
+        self.begin_open()
+        while not self.finish_open():
+            time.sleep(0.003)
+
+    def begin_open(self):
         if 9005 not in self.cfg.get("raveneye_ports", []) or not self.cfg.get("raveneye_peer"):
             raise Unavailable("No observed RavenEye control flow")
         self.path = verified(self.cfg, "raveneye")
@@ -95,18 +107,26 @@ class RavenSession:
         self.socket.connect((self.path["peer"], 9005))
         self.send(opening(self.sid, self.seed))
         self.log("open_submitted", path=self.path)
-        until = time.monotonic() + 0.8
-        while not self.opened and time.monotonic() < until:
-            self.poll()
-            time.sleep(0.003)
+        self.open_until = time.monotonic() + 0.8
+
+    def finish_open(self):
+        """One handshake tick. A manual retry must not block the Sony relay."""
         if not self.opened:
-            raise Unavailable("No matching open reply. No retry")
-        self.log("open_reply", seed=self.seed)
-        self.last_ping = time.monotonic() - 0.15
-        self.service(0.98)
+            if time.monotonic() >= self.open_until:
+                raise Unavailable("No matching open reply. No retry")
+            self.poll()
+            if not self.opened:
+                return False
+            self.log("open_reply", seed=self.seed)
+            self.last_ping = time.monotonic() - 0.15
+            self.verify_until = time.monotonic() + 0.98
+        self.cycle()
+        if time.monotonic() < self.verify_until:
+            return False
         if not self.counts["heartbeat_reply"]:
             raise Unavailable("No correlated heartbeat reply")
         self.log("established", counts=dict(self.counts), zoom_raw=self.zoom_raw)
+        return True
 
     def poll(self):
         for _ in range(128):
@@ -114,12 +134,20 @@ class RavenSession:
                 data = self.socket.recv(65535)
             except BlockingIOError:
                 return
+            self.last_datagram = time.monotonic()
             try:
-                self.ingest(data, time.monotonic())
+                self.ingest(data, self.last_datagram)
             except ValueError as exc:
                 self.counts["invalid"] += 1
                 self.last_invalid = {"time": time.time(), "reason": str(exc), "size": len(data)}
-                if self.counts["invalid"] <= 5:
+                self.invalid_streak += 1
+                if str(exc) == "Truncated bundle" and len(data) >= 34:
+                    self.last_invalid.update(
+                        mask_slots=u16(data, 28),
+                        mask_mode=u16(data, 30),
+                        ack_span=(u16(data, 26) - u16(data, 24)) & 65535,
+                    )
+                if self.counts["invalid"] <= 5 or self.invalid_streak in (1, 3):
                     self.log("invalid_frame", **self.last_invalid)
 
     def ingest(self, data, now):
@@ -134,9 +162,20 @@ class RavenSession:
             return
         if kind not in (1, 3) or len(data) < (34 if kind == 1 else 20):
             return
-        if kind == 1 and u16(data, 32) != len(data) - 34:
-            raise ValueError("Truncated bundle")
+        # Decode the entire bundle (including all CRCs) before changing ANY
+        # ACK, liveness, or feedback state.
         frames = list(inner_frames(data, kind))
+        if kind == 1 and u16(data, 28):
+            base, end = u16(data, 24), u16(data, 26)
+            if newer(self.confirmed, base):
+                self.counts["stale_ack_mask"] += 1
+                return
+            pending = (self.latest - base) & 65535
+            if pending >= 32768 or pending % 8 or ((end - base) & 65535) > pending:
+                raise ValueError("ACK mask outside submitted window")
+            self.counts["extended_bundles"] += 1
+            if self.tx_gap_until is None or newer(end, self.tx_gap_until):
+                self.tx_gap_until = end
         if kind == 3:
             if newer(seq, self.received):
                 if (seq - self.received) & 65535 != 8:
@@ -146,8 +185,12 @@ class RavenSession:
         elif newer(u16(data, 24), self.confirmed) and not newer(u16(data, 24), self.latest):
             self.confirmed = u16(data, 24)
             self.model.channel.ack = self.confirmed
+            if self.tx_gap_until is not None and not newer(self.tx_gap_until, self.confirmed):
+                self.tx_gap_until = None
+                self.counts["tx_gap_cleared"] += 1
         if self.last_in and now - self.last_in > 0.140:
             self.last_burst = now
+        self.invalid_streak = 0
         self.last_in = now
         self.counts[f"rx_{kind}"] += 1
         for f in frames:
@@ -176,8 +219,15 @@ class RavenSession:
     def command(self, data):
         if not self.opened:
             raise Unavailable("Session not established")
+        sent_at = time.monotonic()
         self.send(data)
         self.latest = u16(data, 4)
+        # One immediate identical copy for Studio's sequenced UDP stream.
+        # Same transport and inner counters. No pending queue, timers, or
+        # retries of earlier motion, and no duplication of the 100 Hz ACKs.
+        if self.cfg.get("paired_udp") and time.monotonic() - sent_at < 0.002:
+            self.send(data)
+            self.counts["paired_submissions"] += 1
 
     def request_reports(self):
         if not self.opened or self.position_sequence is not None:
@@ -189,20 +239,34 @@ class RavenSession:
 
     def cycle(self):
         previous = self.last_in
+        rejected = self.invalid_streak
         self.poll()
         now = time.monotonic()
         if not self.opened:
             raise Unavailable("RavenEye session closed")
         if self.counts["rx_gap"]:
             raise Unavailable("RavenEye reply sequence gap")
+        if self.tx_gap_until is not None:
+            raise ReceiveInterruption("RavenEye reported missing commands")
         if now - previous > LINK_SILENCE:
-            raise RavenSilence(f"RavenEye receive timeout ({round(1000 * (now - previous))} ms)")
+            age = round(1000 * (now - previous))
+            rejected = max(rejected, self.invalid_streak)
+            self.timeout_detail = dict(
+                valid_age_ms=age,
+                rejected=rejected,
+                packet_age_ms=round(1000 * (now - self.last_datagram))
+                if self.last_datagram
+                else None,
+                last_invalid=self.last_invalid if rejected else None,
+            )
+            cause = f", {rejected} rejected" if rejected else ""
+            raise RavenSilence(f"RavenEye receive timeout ({age} ms{cause})")
         if now - self.last_ack >= 0.010:
             self.send(ack(self.sid, self.seed, self.received, self.confirmed, self.latest))
             self.last_ack = now
         if now - self.last_ping >= 0.50:
             if self.ping_sequence is not None:
-                raise Unavailable("RavenEye heartbeat overdue")
+                raise ReceiveInterruption("RavenEye heartbeat overdue")
             self.ping_sequence = self.model.next_inner
             self.command(self.model.heartbeat())
             self.last_ping = now
@@ -286,6 +350,46 @@ class RavenSession:
             "receiver_expiry_ms": None,
             "physical_result": "unverified",
         }
+
+
+class ReceiveRecovery:
+    """Revalidate a disarmed session in place. No movement, opening or replay."""
+
+    def __init__(self, link):
+        self.link = link
+        self.started = time.monotonic()
+        self.baseline = None
+        self.other = link.counts["other_session"]
+        link.position_enabled = False
+        link.position_sequence = link.position_requested = None
+        link.zoom_history.clear()
+        link.last_zoom = 0.0
+        link.zoom_raw = None
+        link.axes.data.clear()
+        link.heartbeat_ms = None
+
+    def check(self):
+        link = self.link
+        if not link.opened or time.monotonic() - self.started >= 2.0:
+            raise Unavailable("RavenEye did not recover within two seconds")
+        if self.baseline is None:
+            # Drain old replies. A queued reply can never validate the link.
+            link.poll()
+            self.validate()
+            if (
+                link.last_in <= self.started
+                or link.ping_sequence is not None
+                or link.tx_gap_until is not None
+            ):
+                return False
+            self.baseline = link.counts["heartbeat_reply"]
+        link.cycle()
+        self.validate()
+        return link.counts["heartbeat_reply"] > self.baseline and link.stationary_zoom(self.started)
+
+    def validate(self):
+        if self.link.counts["rx_gap"] or self.link.counts["other_session"] != self.other:
+            raise Unavailable("RavenEye reply sequence or session changed")
 
 
 def send_zoom_target(link, target):
@@ -609,9 +713,8 @@ class JogTransport:
             # No additional target. A delivered step can still finish.
             self.link.log("zoom_updates_ended")
 
-    def health(self):
+    def advance(self):
         if self.ready:
-            self.link.cycle()
             self.pulse()
             self._advance_zoom(time.monotonic())
 

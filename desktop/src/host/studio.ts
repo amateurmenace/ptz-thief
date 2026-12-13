@@ -111,6 +111,8 @@ function route(s: Status, c: Command, owned: boolean): [string, object] {
       return fault('Choose a saved preset while stopped and release all controls.')
     return ['/presets/' + c.number + '/transition', { seconds: c.seconds }]
   }
+  if (s.raveneye_recovery?.checking || s.raveneye_recovery?.connecting)
+    return fault('Wait for RavenEye to finish connecting.')
   if (c.kind === 'reconnect' && s.raveneye_recovery?.reopen_in_s === 0) return ['/raveneye/reconnect', {}]
   if (s.route_fault || s.ronin_running || !s.raveneye_client_connected)
     return fault('Check the RavenEye path before continuing.')

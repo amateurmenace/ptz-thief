@@ -57,6 +57,9 @@ class FakePeer(Handle):
     def __init__(self):
         self.replies = []
         self.commands = []
+        self.previous = None
+        self.pairs = 0
+        self.omit_next = False
 
     def connect(self, addr):
         assert addr == ("198.51.100.20", 9005)
@@ -71,6 +74,13 @@ class FakePeer(Handle):
         if kind == 0:
             self.replies.append(envelope(sid, 0, b"\x01"))
         elif kind == 5:
+            if self.omit_next:
+                self.omit_next = False
+                return len(data)
+            if data == self.previous:
+                self.pairs += 1
+                return len(data)
+            self.previous = data
             frame, = inner_frames(data, kind)
             if frame.recipient == 0xC9:
                 reply = Frame(0xC9, 2, frame.sequence, 0xC0, 0, 0, b"\x00").encode()
@@ -132,7 +142,7 @@ def occupied(*args):
 network.exclusive = occupied
 blocked(lambda: Session(data).open(), "bridge port busy")
 network.reserve = Handle
-network.verified = link.verified = lambda cfg, name: {"peer":cfg["raveneye_peer"]}
+network.verified = link.verified = lambda cfg, name: {"peer":cfg["raveneye_peer"], "source":"198.51.100.1","device":"test"}
 link.app_absent = lambda: False
 s = Session(data)
 blocked(s.open,"quit ronin")
@@ -407,3 +417,156 @@ with tempfile.TemporaryDirectory() as folder:
         print("PASS · app and VISCA recall with simulated feedback, long zoom, idle and interruption")
     finally:
         s.close()
+
+# A kind-1 datagram can pass the outer XOR yet fail the length check.
+# Simulate the three observed sizes and the last-good-to-fault interval.
+with tempfile.TemporaryDirectory() as folder:
+    peer, sony = FakePeer(), FakeSony()
+    s = Studio(dict(args, storage=folder))
+    s.c.atem = focus = Focus()
+    s.open()
+    c, seq = s.c, 0
+    raw = 1500
+    try:
+        packet(TALLY_ON)
+        advance(35)
+        s.dispatch('/sony/start', {})
+        assert peer.pairs == s.link.counts['paired_submissions'] > 0
+        peer.omit_next = True
+        packet('8101040722ff')
+        assert sum(f.recipient == 0xDF for f in peer.commands) == 3
+        packet(motion)
+        assert peer.pairs + 1 == s.link.counts['paired_submissions']
+        assert set(c.active) == {"pan_tilt", "zoom"}
+        peer.replies.clear()
+        stamp = s.link.last_in
+        for length in (266, 107, 95):
+            time.sleep(.098)
+            peer.replies[:] = [envelope(s.link.sid, 1, bytes(length-8))]
+            s.tick()
+            assert s.link.last_in == stamp
+        assert s.link.invalid_streak == 3 and s.link.last_invalid["size"] == 95
+        packet(motion)
+        time.sleep(.453 - (time.monotonic() - stamp))
+        peer.replies.clear()
+        sony.push(seq+1, bytes.fromhex('8101040832ff'))
+        s.tick()
+        state = s.dispatch('/status', {})
+        assert state["raveneye_recovery"]["checking"] and "453 ms" in state["reason"]
+        assert not state["raveneye_client_connected"] and not state["session"]["established"]
+        assert state["session"]["zoom_raw"] is None and not state["zoom_mark_ready"]
+        assert not c.armed and not c.active and not c.testing and not focus.commands
+        assert not peer.closed and not sony.closed and focus.ready
+        assert not s.transport.zoom_direction and not s.transport.stick
+        assert peer.commands[-1].body == struct.pack("<HHHHB",1024,1024,1024,0,2)
+        stopped = len(peer.commands)
+        blocked(lambda:s.dispatch('/sony/start',{}), 'fresh')
+        # A blocked Sony command and a new pulse alone cannot restart a lease.
+        time.sleep(.02)
+        peer.zoom(s.link.sid, raw)
+        if s.link.ping_sequence is not None:
+            previous = Frame(0xC9,2,s.link.ping_sequence,0xC0,0,0,b"\x00").encode()
+            peer.replies.append(envelope(s.link.sid,1,bytes(24)+struct.pack("<H",len(previous))+previous))
+        s.tick()
+        seq += 1
+        assert not focus.commands and s.recovery and s.rx.last == seq
+        assert s.recovery.baseline is not None
+        advance(7, polls=False)
+        assert s.recovery and not c.armed
+        advance(28, polls=False)
+        assert not s.recovery and not c.armed and not c.active
+        assert s.status()['raveneye_client_connected'] and "restored" in s.status()["reason"]
+        assert c.await_poll
+        assert len(peer.commands)==stopped and not focus.commands
+        blocked(lambda:s.dispatch('/sony/start',{}), 'fresh')
+        packet('81090400ff', INQUIRY)
+        blocked(lambda:s.dispatch('/sony/start',{}), 'release')
+        packet('8101060102020303ff')
+        packet('8101040700ff')
+        packet('8101040800ff')
+        advance(30)
+        s.dispatch('/sony/start', {})
+        assert c.armed and not c.active and len(peer.commands)==stopped
+        packet(motion)
+        assert 'pan_tilt' in c.active and len(peer.commands)>stopped
+        # Even valid data queued during a scheduler stall cannot hide the gap.
+        time.sleep(.46)
+        peer.zoom(s.link.sid, raw)
+        s.tick()
+        assert s.recovery and not c.armed and not s.link.zoom_history
+        for _ in range(4):
+            s.checked = time.monotonic()
+            peer.replies.clear()
+            time.sleep(.51)
+        s.checked = time.monotonic()
+        s.tick()
+        assert not c.armed and not c.active
+        assert s.status()["raveneye_recovery"]["reopen_in_s"]==15 and peer.closed
+        assert not sony.closed and focus.ready and not s.opening
+        blocked(lambda:s.dispatch("/raveneye/reconnect",{}),"countdown")
+        packet("8101060102020303ff")
+        old_sid = s.link.sid
+        for _ in range(16):
+            time.sleep(1)
+            s.checked=time.monotonic()
+            s.tick()
+        assert not s.opening and s.status()["raveneye_recovery"]["reopen_in_s"]==0
+        peer=FakePeer()
+        s.dispatch("/raveneye/reconnect",{})
+        assert s.status()["raveneye_recovery"]["connecting"]
+        blocked(lambda:s.dispatch("/sony/start",{}),"fresh")
+        s.dispatch("/stop",{})
+        assert peer.closed and not s.opening and not c.armed
+        time.sleep(.2)
+        s.reopen_at = time.monotonic()
+        peer=FakePeer()
+        s.dispatch("/raveneye/reconnect",{})
+        for _ in range(60):
+            time.sleep(.02)
+            s.checked=time.monotonic()
+            s.tick()
+        assert s.link.sid != old_sid and s.status()["raveneye_client_connected"]
+        assert not c.armed and c.await_poll and not peer.commands and not focus.commands
+        assert not sony.closed and focus.ready and c.raven.link is s.link
+        print("PASS · 453 ms receive fault, neutral, stale input rejection, disarmed recovery and persistent loss")
+    finally:
+        s.close()
+
+# Delayed read requests on the transmitter produced these mask shapes.
+# Build new messages, including wrapped sequence numbers, without rig data.
+def masked(base, end, slots, bitmap, body, mode=1):
+    return envelope(wire.sid, 1, bytes(16)+struct.pack("<4H",base,end,slots,mode)
+                    +bitmap+struct.pack("<H",len(body))+body)
+
+z = Frame(0xDF,2,9,0,4,0x2F,b"\x09\x00\x03"+struct.pack("<H",1200)+bytes(10)).encode()
+for slots,bitmap in [(1,b"\xfc"),(3,b"\xc0"),(3,b"\xcc"),(4,b"\x0c"),(5,b"\x00\xfc"),(5,b"\x0c\xfc")]:
+    wire=link.RavenSession({})
+    wire.opened=True
+    wire.socket=FakePeer()
+    wire.confirmed=65528
+    wire.latest=48
+    wire.last_in=time.monotonic()
+    frame=masked(65528,48,slots,bitmap,z)
+    wire.socket.replies=[frame]
+    blocked(wire.cycle,"missing commands")
+    assert wire.zoom_raw==1200 and wire.counts["extended_bundles"]==1
+    assert wire.tx_gap_until==48
+    # A fresh telemetry report alone cannot clear a gap.
+    wire.ingest(masked(0,0,0,b"",z,0),time.monotonic())
+    assert wire.tx_gap_until==48
+    wire.ingest(masked(48,48,0,b"",z,0),time.monotonic())
+    assert wire.tx_gap_until is None
+    stamp=wire.last_in
+    wire.ingest(frame,stamp+.1)
+    assert wire.last_in==stamp and wire.counts["stale_ack_mask"]==1
+for bad in [masked(48,72,1,b"\xfc",z),masked(48,64,1,b"\xfd",z),
+            masked(48,64,1,b"\xfc",z,2),masked(48,64,1,b"\xfc",z+z[:-1]+bytes([z[-1]^1])),
+            masked(48,64,1,b"\x00",z),masked(48,64,2,b"\xf0",z)]:
+    wire.latest=64
+    previous=wire.counts["zoom_reports"]
+    wire.socket.replies=[bad]
+    invalid=wire.counts['invalid']
+    wire.poll()
+    assert wire.counts['invalid']==invalid+1
+    assert wire.last_in==stamp and wire.tx_gap_until is None and wire.counts["zoom_reports"]==previous
+print("PASS · observed mask widths, stale, malformed, CRC, wrap, interrupted and restored commands")

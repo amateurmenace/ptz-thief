@@ -2,6 +2,14 @@
 
 The main process loads a saved rig, verifies the routes and requests the operator's hardware handoff. It starts a private CPython child from the installation. No shell, user Python modules, device scans, startup motion or background service are needed. The app blocks concurrent sessions. A bound, non-listening loopback socket excludes the earlier local service. The sandboxed window receives only a typed preload API.
 
+## RavenEye interruptions
+
+Studio checks the transport before processing Sony input. Kind 1 replies can contain a variable-length acknowledgment mask before the payload size. The decoder accepts the bounded form measured in disarmed read-only reordering tests. A valid outer envelope, size, mask, sequence window and complete inner CRC validation precede telemetry updates. New readings alone cannot clear missing outbound commands.
+
+Studio sends a second, identical copy of each newly sequenced datagram immediately, with the original counters. It skips the copy if the first submission took two milliseconds or more. No motion queue, delayed retransmission or capture replay is involved. One transmitter returned one correlated reply per paired read request. Delivery, deduplication of motion and physical stop still need supervised checks.
+
+The 450 ms receive limit remains. Missing outbound commands, a receive timeout or a late heartbeat disarm Studio. The original socket gets up to two seconds to clear any gap and return a new heartbeat and steady post-fault zoom measurements. The bridge discards old pose history and requires fresh Sony polling. A failed check closes the RavenEye socket and offers a user-initiated, nonblocking handshake after 15 seconds. This holds the existing Sony and ATEM connections while their own checks pass. A different route, invalid return sequence or ownership failure can still terminate the session. No recovery path arms or resumes motion.
+
 ## Studio
 
 - The built-in session uses newline-delimited private pipes. The main process translates the same validated commands for either that child or the optional legacy loopback client. No HTTP server is exposed by the child.

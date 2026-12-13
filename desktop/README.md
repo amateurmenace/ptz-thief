@@ -1,5 +1,7 @@
 # PTZ Thief desktop
 
+The 0.7.1 preview checks RavenEye interruptions without re-arming. See the [operator recovery steps](docs/BRIDGE.md#if-something-is-missing).
+
 [Installation](docs/INSTALL.md) · [Sony and ATEM setup](docs/CONTROLLER-ATEM.md) · [Studio](docs/BRIDGE.md) · [Companion](docs/COMPANION.md) · [Engine](docs/ENGINE.md) · [Build and test](docs/RELEASING.md)
 
 **Control → Connect** joins a compatible local bridge or starts the included engine disarmed. Check the live picture, Sony and ATEM in Connections. A saved thumbnail selects a shot with controls off and moves the rig once armed. Only one session can own the rig.

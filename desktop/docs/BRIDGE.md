@@ -50,6 +50,8 @@ After a successful check, verify that both current references are still present.
 
 ## If something is missing
 
+- **RavenEye interruption** — release the joystick, zoom and focus. Check the actual rig for any continuing movement. The built-in bridge disarms and checks for a new heartbeat and stable readings for up to two seconds. If it says **RavenEye restored**, wait for fresh Sony traffic, verify camera 5 and the clear path, then choose **Arm controls**. A stopped recall stays stopped.
+- **Reconnect RavenEye** — if the check fails and the routes are unchanged, keep Ronin closed, check the Wi-Fi and wait for the 15-second countdown. Press **Reconnect RavenEye** once. Wait for fresh readings and check the preview before arming. If the adapter or IP changed, disconnect and run **Setup check** instead.
 - **Bridge unavailable** — use Setup check and verify all three routes. Check for a conflicting bridge, stale relay or another application using the camera. Reconnect disarmed.
 - **Waiting for a fresh frame** — check Camera 6 on ATEM Thunderbolt Out and the bridge’s capture helper. Older bridge versions may lack JPEG support. A missing or changed saved image clears the thumbnail. Live preview stays in memory. Saved preset thumbnails persist locally. Saved snapshot files belong to the bridge.
 - **Unavailable check** — release the controls, confirm tally, verify steady readings and examine the mounted lens and prior measurement results. Do not substitute a different lens or shot pair to force a check.

@@ -189,6 +189,8 @@ export function compatible(s: Status) {
 export function blocked(s: Status) {
   const live = s.sony_control
   if (!compatible(s)) return 'Use the Sony 01-05 performance bridge with RavenEye and ATEM HDMI 6.'
+  if (s.raveneye_recovery?.connecting) return 'Reconnecting RavenEye. Keep the controls released.'
+  if (s.raveneye_recovery?.checking) return 'Checking RavenEye. Keep the controls released.'
   if (s.route_fault) return s.route_fault
   if (s.ronin_running) return 'Close Ronin and check the RavenEye connection.'
   if (!s.raveneye_client_connected || !s.session?.established)

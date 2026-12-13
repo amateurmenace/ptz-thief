@@ -228,15 +228,7 @@ test('closing the app waits for the final stop after a delayed arm', async (t) =
 })
 test('all automated checks use bridge-approved plans and the correct confirmation fields', async (t) => {
   const { s, link, act, sent } = await harness(t)
-  for (const check of [
-    'short-axes',
-    'axes',
-    'zoom',
-    'train',
-    'visual',
-    'recall',
-    'sony-recall',
-  ] as const) {
+  for (const check of ['short-axes', 'axes', 'zoom', 'train', 'visual', 'recall', 'sony-recall'] as const) {
     const generation = s.stop_generation
     const start = sent.length
     const plan =
@@ -257,6 +249,30 @@ test('all automated checks use bridge-approved plans and the correct confirmatio
     await link.stop()
     assert(!s.armed)
   }
+})
+test('receive recovery blocks arming and offers one explicit retry after cooldown', async (t) => {
+  const { s, link, act, sent } = await harness(t)
+  s.raveneye_client_connected = false
+  s.session!.established = false
+  for (const state of [
+    { checking: true, connecting: false },
+    { checking: false, connecting: false, reopen_in_s: 15 },
+    { checking: false, connecting: true, reopen_in_s: 0 },
+  ]) {
+    s.raveneye_recovery = state
+    assert(blocked(s))
+    assert((await act({ kind: 'arm' })).error)
+    assert((await act({ kind: 'reconnect' })).error)
+  }
+  assert.equal(sent.length, 0)
+  s.raveneye_recovery = { checking: false, connecting: false, reopen_in_s: 0 }
+  assert.deepEqual(await act({ kind: 'reconnect' }), {})
+  assert.deepEqual(
+    sent.map((v) => v.path),
+    ['/raveneye/reconnect'],
+  )
+  assert(!s.armed)
+  await link.close()
 })
 test('reports, recovery and manual zoom stops respect eligibility and stationarity', async (t) => {
   const { s, link, act, sent } = await harness(t)

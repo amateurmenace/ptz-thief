@@ -149,6 +149,9 @@ class Session:
             )
         if not self.direct and self.c.armed and time.monotonic() >= self.expiry:
             self.c.disarm("Arm window ended")
+        # A backed-up Sony queue must never drive the rig on a stale link.
+        if self.transport and self.transport.ready:
+            self.link.cycle()
         self.c.tick()  # expire jogs before any new pulse
         if self.udp:
             for _ in range(16):
@@ -161,7 +164,7 @@ class Session:
                     self.rx.replies += 1
         if self.transport:
             self.c.tick()
-            self.transport.health()
+            self.transport.advance()
 
     def command(self, msg):
         action = msg["action"]

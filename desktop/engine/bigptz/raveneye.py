@@ -86,11 +86,43 @@ def outer(data):
     return u16(data, 2), u16(data, 4), data[6]
 
 
+def bundle_start(data):
+    """Validate the observed third ACK window before locating kind-1 telemetry."""
+    if len(data) < 34:
+        raise ValueError("Truncated bundle")
+    if u16(data, 12) or u16(data, 14) or u16(data, 20) or u16(data, 22):
+        raise ValueError("Unknown ACK window")
+    count, mode = u16(data, 28), u16(data, 30)
+    start = 34
+    if count or mode:
+        # Read-only reordering checks demonstrated one and two bytes.
+        # Four two-bit entries per byte. The first and final slots are
+        # missing, with received slots and padding set to binary 11.
+        span = (u16(data, 26) - u16(data, 24)) & 65535
+        if mode != 1 or not 1 <= count <= 5 or span % 8 or span <= count * 8:
+            raise ValueError("Unknown ACK mask")
+        start += (count + 3) // 4
+        if len(data) < start:
+            raise ValueError("Truncated ACK mask")
+        mask = int.from_bytes(data[32 : start - 2], "little")
+        for i in range((start - 34) * 4):
+            bits = (mask >> (2 * i)) & 3
+            if (
+                bits not in (0, 3)
+                or (i in (0, count - 1) and bits != 0)
+                or (i >= count and bits != 3)
+            ):
+                raise ValueError("Invalid ACK mask")
+    if u16(data, start - 2) != len(data) - start:
+        raise ValueError("Truncated bundle")
+    return start
+
+
 def inner_frames(data, kind):
     if kind in (3, 5):
         start = 20
-    elif kind == 1 and len(data) >= 34 and u16(data, 32) == len(data) - 34:
-        start = 34
+    elif kind == 1:
+        start = bundle_start(data)
     else:
         return
     if start == len(data) and kind == 1:
@@ -132,6 +164,7 @@ class Outgoing:
     def advance(self):
         self.sequence = (self.sequence + 8) & 0xFFFF
         self.channel_sequence = (self.channel_sequence + 1) & 0xFF
+
 
 @dataclass
 class SessionModel:

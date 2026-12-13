@@ -2,6 +2,7 @@
 
 import base64
 import json
+import math
 import os
 from pathlib import Path
 import queue
@@ -15,6 +16,7 @@ from bigptz import frame_check, network
 from bigptz.adapters import Unavailable
 from bigptz.axis_run import context
 from bigptz.lenses import Profiles
+from bigptz.link import JogTransport, RavenSession, ReceiveInterruption, ReceiveRecovery
 from bigptz.presets import Presets
 from bigptz.sony_control import SonyControl
 from bigptz.snapshots import path_for, versions
@@ -28,6 +30,7 @@ class Studio(Session):
     def __init__(self, data):
         super().__init__(dict(data, mode="joystick"))
         cfg = self.cfg
+        cfg["paired_udp"] = True
         if (
             (cfg.get("sony_group"), cfg.get("sony_slot"), cfg.get("atem_input")) != (1, 5, 6)
             or not data.get("marks")
@@ -49,6 +52,8 @@ class Studio(Session):
         current = self.lens.status()
         if current["mount_range"] != lens["mount_range"] or current["lens"] != lens["lens"]:
             raise Unavailable("Lens mounting changed. Use a new rig profile.")
+        self.recovery = self.reopen_at = self.opening = None
+        self.recovery_message = None
         self.c = c = SonyControl(cfg)
         c.live_recall = True
         c.presets = Presets(folder / "sony-presets.json", data["identity"])
@@ -86,16 +91,109 @@ class Studio(Session):
         return bool(
             self.link
             and self.link.opened
+            and self.transport.ready
             and not (c.active or c.held or c.interlock)
             and self.link.stationary_zoom(c.raven.last_zoom_target_time)
         )
 
+    def offline(self, reason):
+        self.recovery = None
+        if self.opening:
+            self.opening.close()
+            self.opening = None
+        self.recovery_message = (
+            f"{reason}. Check that the rig stopped. Release the controls and reconnect RavenEye."
+        )
+        self.transport.close(self.recovery_message)
+        self.reopen_at = time.monotonic() + 15.0
+
+    def reopen(self):
+        c = self.c
+        if (
+            self.reopen_at is None
+            or time.monotonic() < self.reopen_at
+            or self.opening
+            or c.armed
+            or c.active
+            or c.held
+            or c.interlock
+            or c.testing
+            or self.failed.is_set()
+        ):
+            raise Unavailable("Wait for the countdown and release the Sony controls first.")
+        c.reconnect("Reconnecting RavenEye")
+        c.reports.clear()
+        c.run = c.recall_proof = None
+        self.opening = RavenSession(self.cfg)
+        self.opening.expected_path = self.link.path
+        if self.opening.sid == self.link.sid:
+            self.offline("Could not get a fresh session identifier")
+            raise Unavailable(self.recovery_message)
+        self.recovery_message = "Connecting RavenEye. Keep the controls released."
+        try:
+            self.opening.begin_open()
+        except (OSError, Unavailable) as exc:
+            self.offline(str(exc))
+            raise Unavailable(self.recovery_message) from exc
+
+    def check_receive(self):
+        try:
+            if self.opening:
+                if not self.opening.finish_open():
+                    return
+                self.link, self.opening = self.opening, None
+                self.reopen_at = None
+                self.transport = self.c.raven = JogTransport(
+                    self.link, self.lens, ("pan_tilt", "zoom"), combined=True
+                )
+                self.transport.tuning = self.c.tuning
+            elif not self.recovery.check():
+                return
+        except (OSError, Unavailable) as exc:
+            self.link.log("receive_failed", reason=str(exc))
+            self.offline(str(exc))
+            return
+        self.recovery = None
+        self.transport.ready, self.transport.reason = True, None
+        self.c.sony_seen = None
+        self.c.await_poll = True
+        self.recovery_message = (
+            "RavenEye restored. Release the controls, check the rig and arm again."
+        )
+        self.c.reason = self.recovery_message
+        self.link.log("receive_restored")
+
     def tick(self):
-        super().tick()
+        try:
+            super().tick()
+        except ReceiveInterruption as exc:
+            # Stop before any further I/O. Keep the Sony socket alive for
+            # releases. Do not open a new session or replay interrupted work.
+            self.c.disarm(str(exc))
+            self.c.sony_seen = None
+            self.c.await_poll = True
+            self.transport.ready = False
+            self.transport.neutral_due = self.transport.next_zoom_mark = None
+            self.recovery_message = self.transport.reason = (
+                f"{exc}. Release the controls and check the rig. Checking for fresh readings…"
+            )
+            self.recovery = ReceiveRecovery(self.link)
+            self.link.log(
+                "receive_check",
+                reason=str(exc),
+                counts=dict(self.link.counts),
+                timeout=self.link.timeout_detail,
+            )
+            self.link.timeout_detail = None
         c, link = self.c, self.link
         c.atem.health()
         if not c.atem.ready:
             raise Unavailable("ATEM session ended. Check the rig before reconnecting.")
+        if self.recovery or self.opening:
+            self.check_receive()
+            return
+        if self.reopen_at is not None:
+            return
         if (
             not c.testing
             and link.position_requested is None
@@ -123,6 +221,18 @@ class Studio(Session):
             atem_baseline_verified=self.c.atem.ready,
             zoom_mark_ready=self.settled(),
         )
+        if self.recovery_message and not self.c.armed and not self.c.testing:
+            s["reason"] = self.recovery_message
+        if self.recovery or self.reopen_at is not None:
+            s["raveneye_recovery"] = dict(
+                checking=bool(self.recovery),
+                connecting=bool(self.opening),
+                reopen_in_s=None
+                if self.reopen_at is None
+                else max(0, math.ceil(self.reopen_at - time.monotonic())),
+            )
+            s["raveneye_client_connected"] = False
+            s["session"]["established"] = False
         s["hardware"].update(camera="Pocket Cinema Camera 6K", switcher="ATEM Mini Extreme ISO G2")
         s["sony"]["listener"] = "built-in-relay" if self.shared else "built-in-direct"
         return s
@@ -143,6 +253,8 @@ class Studio(Session):
         c = self.c
         if path == "/stop":
             c.disarm(str(body.get("reason") or "Operator stop")[:160])
+            if self.opening:
+                self.offline("Reconnect cancelled")
             return {"armed": False}
         if path == "/status":
             if c.testing and c.run.kind == "direct":
@@ -150,6 +262,21 @@ class Studio(Session):
             return self.status()
         if path.endswith(".jpg"):
             return {"image": base64.b64encode(self.picture(path)).decode("ascii")}
+        if path == "/raveneye/reconnect":
+            self.reopen()
+            return {"connecting": True}
+        if (
+            self.recovery
+            or self.reopen_at is not None
+            or (
+                self.recovery_message
+                and c.await_poll
+                and (path == "/sony/start" or path.startswith("/self-test/"))
+            )
+        ):
+            raise Unavailable(
+                "Wait for fresh RavenEye and Sony traffic. Keep the controls released."
+            )
         if path == "/self-test/pulse" and c.testing:
             c.run.keepalive(c, body["key"])
             return {}
@@ -157,6 +284,7 @@ class Studio(Session):
             raise Unavailable("Stop the supervised check first.")
         if path == "/sony/start":
             c.start_session(self.rx)
+            self.recovery_message = None
             c.prior_ok = body.get("same_mount") is True
             return {"armed": c.armed}
         if m := re.fullmatch(
@@ -230,6 +358,8 @@ class Studio(Session):
         try:
             super().close()
         finally:
+            if self.opening:
+                self.opening.close()
             self.c.close_pictures()
             self.c.atem.close()
 

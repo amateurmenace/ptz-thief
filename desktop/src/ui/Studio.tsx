@@ -1082,6 +1082,7 @@ export function Studio({
     try {
       const result = await window.ptz.studioAction({ command: c, stamp, at: Date.now() })
       if (result.error) fail(result.error)
+      if (!result.error && c.kind === 'reconnect') auto.current = false
       if (!result.error && c.kind === 'test') {
         page.current?.scrollTo(0, 0)
       }
@@ -1131,6 +1132,7 @@ export function Studio({
       !video ||
       webcam ||
       !valid ||
+      !s.raveneye_client_connected ||
       busy ||
       ending ||
       s.armed ||
@@ -1324,7 +1326,7 @@ export function Studio({
                     )
                   }
                 >
-                  Reconnect RavenEye{' '}
+                  {recovering.connecting ? 'Connecting RavenEye…' : 'Reconnect RavenEye'}{' '}
                   {recovering.reopen_in_s > 0 ? 'in ' + recovering.reopen_in_s + ' s' : ''}
                 </button>
               )}
