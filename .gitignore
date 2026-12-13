@@ -1,0 +1,11 @@
+.DS_Store
+Thumbs.db
+*.log
+.env*
+*.p12
+*.pfx
+*.key
+*.bigptz.json
+*.ptzthief.json
+**/private/
+**/rigs-v1.json

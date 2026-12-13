@@ -1,0 +1,69 @@
+name: PTZ Thief desktop candidates
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/ptz-thief-desktop.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            package: mac
+            stage: mac
+          - os: windows-latest
+            package: win
+            stage: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: desktop
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm run e2e
+      - run: npm run package:${{ matrix.package }}
+      - run: npm run smoke
+      - name: Test Windows per-user install, reinstall and uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = (Get-ChildItem -Path dist -Filter '*-Setup.exe').FullName
+          $base = Join-Path $env:LOCALAPPDATA 'Programs\PTZ Thief'
+          $exe = Join-Path $base 'PTZ Thief.exe'
+          if (Test-Path $base) { throw 'Expected a clean runner' }
+          foreach ($attempt in 1..2) {
+            $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+            if ($process.ExitCode -ne 0 -or !(Test-Path $exe)) { throw 'Installation failed' }
+            node scripts/smoke.mjs "$exe"
+            if ($LASTEXITCODE -ne 0) { throw 'Installed app failed to launch' }
+          }
+          $removal = Start-Process -FilePath (Join-Path $base 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($removal.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Uninstall failed' }
+      - run: npm run stage -- ${{ matrix.stage }}
+      - name: Save candidate for review
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ptz-thief-${{ matrix.stage }}-candidate
+          path: desktop/release/v*/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
