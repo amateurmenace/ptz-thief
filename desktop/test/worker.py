@@ -12,6 +12,24 @@ socket.socket = forbidden
 import subprocess
 subprocess.run = forbidden
 
+# This isolated child drives packet traces in simulated time. Real scheduler
+# stalls must not turn a 46 ms packet spacing into a missed 250 ms lease.
+# test/runtime.test.ts also exercises the real process watchdog in wall time.
+class TraceClock:
+    now = 10000.0
+
+    def read(self):
+        return self.now
+
+    def advance(self, dt):
+        assert 0 < dt <= 1
+        self.now += dt
+
+
+trace_clock = TraceClock()
+time.monotonic = trace_clock.read
+time.sleep = trace_clock.advance
+
 from bigptz import network, link
 from bigptz.adapters import Unavailable
 from bigptz.raveneye import outer, envelope, inner_frames, Frame
