@@ -242,7 +242,8 @@ from bigptz.visca import ONE_PUSH
 ids,slots=bindings()
 assert ids["CBMDSwitcherDiscovery"].hex()=="a9cdc7653787409da1e529f4f034a599"
 assert all(len(uid)==16 for uid in ids.values())
-for name,methods in {"IBMDSwitcherCameraControl":["GetParameterInfo","OffsetFloats","SetFlags"],
+for name,methods in {"IBMDSwitcherCameraControl":["GetParameterInfo","OffsetFloats","SetFlags",
+           "GetFloats","SetFloats","GetInt8s","SetInt8s","GetInt16s","SetInt16s","GetInt32s","SetInt32s"],
                       "IBMDSwitcher":["GetProductName","CreateIterator"],
                       "IBMDSwitcherInput":["GetInputId","GetPortType","GetCurrentExternalPortType"]}.items():
     assert all(slots[name][key]>=3 for key in methods)
@@ -846,6 +847,10 @@ with tempfile.TemporaryDirectory() as folder:
         packet(TALLY_ON)
         advance(170)
         blocked(lambda:preview("focus"),"camera 5")
+        focus.image=lambda token:focus.commands.append(('read',token))
+        preview('image_read')
+        assert focus.commands.pop()==('read','a'*36)
+        blocked(lambda:preview('image_set'),'camera 5')
         s.dispatch('/sony/start',dict(smooth=True))
         blocked(lambda:preview("zoom",age=180),"expired")
         preview("pan_tilt",y=.5)
@@ -870,6 +875,13 @@ with tempfile.TemporaryDirectory() as folder:
         assert len(focus.commands)==2 and focus.commands[0][0]<focus.commands[1][0]<0
         advance(16)
         assert not c.active and c.armed and not c.preview and c.raven.zoom_target==target
+        preview("focus_step", x=-1/32)
+        assert focus.commands[-1][0]==-1/2048 and not c.active and not c.preview
+        blocked(lambda:preview("focus_step", x=1),"previous")
+        advance(14)
+        preview("focus_step", x=1)
+        assert focus.commands[-1][0]==32/2048 and c.raven.zoom_target==target
+        advance(14)
         preview("af")
         focus.awb_available=False
         blocked(lambda:preview("awb"),"unavailable")
@@ -925,4 +937,64 @@ a.white_card('y',[3980,1])
 a.lines.put(b'ACCEPTED')
 a.health()
 assert a.last['sdk_accepted'] and a.pending is None
+for invalid in [3199,5601,3200.0,True]:
+    blocked(lambda:a.set_kelvin('bad',invalid),'3200')
+for k in (3200,5600):
+    a.set_kelvin('manual', k)
+    assert a.proc.stdin.getvalue().endswith(f'KELVIN {k}\n'.encode())
+    a.lines.put(b'ACCEPTED')
+    a.health()
+    assert a.last['sdk_accepted']
 print('PASS · card reading, mismatched id, bounded proposal, stale settings, SDK refusal and receipt')
+
+from bigptz.image_control import valid_edit, valid_read
+a.image('r')
+a.lines.put(b'IMAGE {"color":[0.125,1.25],"iris":[0.5],"wb":[3960,0]}')
+a.health()
+assert a.image_sample[1]["color"]==[.125,1.25]
+edit=dict(reading='r',setting='color',component=1,previous=1.25,value=1.5)
+for invalid in [dict(component=3),dict(reading='other'),dict(setting='iso'),dict(previous=1),
+                dict(value=float('nan')),dict(value=True),dict(value=2.1),dict(setting='reset')]:
+    blocked(lambda:a.image('bad', {**edit,**invalid}),'Refresh')
+assert not valid_read('iso',[3200.5]) and not valid_read('gain',[0])
+assert valid_edit('autoIris',[],0,0,1)
+assert not valid_edit('wb',[3960,0],0,3960,6200)
+assert valid_edit('wb',[3960,0],1,0,-10)
+a.image('w',edit)
+assert a.proc.stdin.getvalue().endswith(b'ADJUST color 1 1.25 1.5\n')
+a.lines.put(b'REFUSED')
+a.health()
+assert a.last['refused'] and not a.image_sample and a.ready
+blocked(lambda:a.image('w',edit),'Refresh')
+print('PASS · HDMI 6 picture metadata, strict components, bounds, stale readings and SDK refusal')
+
+with tempfile.TemporaryDirectory() as folder:
+    peer,sony=FakePeer(),FakeSony()
+    s=Studio(dict(args, storage=folder, marks=dict(start=0,end=4000,wide=430,tele=3800)))
+    s.c.atem=focus=Focus()
+    s.open()
+    c=s.c
+    seq=index=0
+    pulse=None
+    raw=1520
+    angles=[4,5,0]
+    try:
+        packet(TALLY_ON)
+        advance(170)
+        s.dispatch('/sony/start',{})
+        count=len(peer.commands)
+        for i in range(8*3600*4):
+            time.sleep(.25)
+            s.checked=time.monotonic()
+            if i%2==0: packet('81090400ff',INQUIRY)
+            peer.zoom(s.link.sid,raw)
+            s.tick()
+            if i%4==0: s.dispatch('/status',{})
+            assert c.armed and not c.active,(i,c.reason)
+        assert not focus.commands and len(peer.commands)==count
+        s.dispatch('/stop',{})
+        advance(15)
+        assert not c.armed
+        print('PASS · 8 simulated hours of healthy selected Sony idle, explicit stop persists')
+    finally:
+        s.close()

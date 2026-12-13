@@ -51,11 +51,11 @@ class Lens:
 
 
 class Session:
-    def __init__(self, data):
+    def __init__(self, data, *, virtual=False):
         self.mode = data["mode"]
         if self.mode not in ("bench", "manual", "joystick"):
             raise Unavailable("Choose a session type.")
-        self.hardware = self.mode != "bench"
+        self.hardware = self.mode != "bench" and not virtual
         self.direct = self.mode == "joystick"
         self.shared = self.direct and data.get("input") == "companion"
         if self.direct and data.get("input") not in ("direct", "companion"):
@@ -93,6 +93,10 @@ class Session:
             return
         if self.guard is None:
             self.guard = network.reserve()
+        self.open_devices()
+
+    def open_devices(self):
+        """Called after the owning session or multi-rig desk acquires the guard."""
         if self.direct:
             path = network.verified(self.cfg, "sony")
             adapter = (
@@ -112,6 +116,16 @@ class Session:
         self.cfg["raveneye_ports"] = [9005]
         self.link = RavenSession(self.cfg)
         self.link.connect()
+        self.attach_transport()
+        if self.shared:
+            if isinstance(self.udp, Legacy):
+                self.udp.join(self.link.cycle)
+            else:
+                self.udp.join()
+        self.checked = time.monotonic()
+        threading.Thread(target=self.watch_routes, daemon=True).start()
+
+    def attach_transport(self):
         channels = ["pan_tilt"]
         if self.lens.status()["confirmed_at"]:
             channels.append("zoom")
@@ -120,13 +134,6 @@ class Session:
             self.link, self.lens, channels, combined=getattr(self, "integrated", False)
         )
         self.c.raven = self.transport
-        if self.shared:
-            if isinstance(self.udp, Legacy):
-                self.udp.join(self.link.cycle)
-            else:
-                self.udp.join()
-        self.checked = time.monotonic()
-        threading.Thread(target=self.watch_routes, daemon=True).start()
 
     def watch_routes(self):
         try:
@@ -159,7 +166,7 @@ class Session:
                     data, addr = self.udp.recvfrom(65535)
                 except BlockingIOError:
                     break
-                for reply in self.rx.handle(data, addr):
+                for reply in self.receive(data, addr):
                     self.udp.sendto(reply, addr)
                     self.rx.replies += 1
             else:
@@ -170,6 +177,9 @@ class Session:
             if self.transport.ready and self.link.tx_gap_until is not None:
                 self.link.repair(self.c)
             self.transport.advance()
+
+    def receive(self, data, addr):
+        return self.rx.handle(data, addr)
 
     def command(self, msg):
         action = msg["action"]

@@ -2,6 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { API } from '../core/api.ts'
 const call = (name: string, ...args: unknown[]) => ipcRenderer.invoke(name, ...args)
 const api: API = {
+  stopSession: () => call('stopSession'),
+  aboutSite: (site) => call('aboutSite', site),
+  startDesk: (input) => call('startDesk', input),
+  desk: (input) => call('desk', input),
   display: (view) => call('display', view),
   saveText: (text) => call('saveText', text),
   exportTimes: (times) => call('exportTimes', times),

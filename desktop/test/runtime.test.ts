@@ -61,8 +61,9 @@ test('isolated protocol integration against synthetic devices', () => {
   const messages = execFileSync(
     join(runtime, process.platform === 'win32' ? 'python.exe' : 'ptz-worker'),
     ['-I', '-B', '-S', '-X', 'utf8', resolve('test/worker.py')],
-    { encoding: 'utf8', timeout: 30000 },
+    { encoding: 'utf8', timeout: 90000 },
   )
+  assert.match(messages,/8 simulated hours/)
   const raw = messages.split('STUDIO ')[1].split('\n')[0]
   const status = statusSchema.parse(JSON.parse(raw))
   assert.ok(compatible(status))

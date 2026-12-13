@@ -27,6 +27,7 @@ const command = z.object({
 const counts = z.object({ pan_tilt: num, zoom: num, focus: num })
 export const statusSchema = z.object({
   ...bridgeFields,
+  bridge_uptime_s: num.optional(),
   ethernet_client_connected: flag.optional(),
   desktop: z.object({ mode, seconds: num, generation: num.int().nonnegative() }).optional(),
   mode: z.enum(['hardware', 'simulation']),
@@ -56,6 +57,7 @@ export const statusSchema = z.object({
       commanded_offset: num.optional(),
       card: str.optional(),
       meter: str.optional(),
+      image_set: str.optional(),
       refused: flag.optional(),
       one_push: flag.optional(),
       auto_white_balance: flag.optional(),
@@ -74,6 +76,7 @@ export const statusSchema = z.object({
       one_push_available: flag,
       awb_available: flag.optional(),
       card_available: flag.optional(),
+      image_sample: z.tuple([str, z.record(str, z.array(num).max(4))]).nullish(),
       card_sample: z.tuple([str, num, num, num]).nullish(),
       one_push_requests: num,
       seconds_left: num,
@@ -119,6 +122,7 @@ export const statusSchema = z.object({
   session: z
     .object({
       heartbeat_ms: num.nullish(),
+      traffic_age_ms: num.nullish(),
       axis_report_raw: z.array(num).nullish(),
       axis_report_age: num.nullish(),
       position_report_requested: flag.optional(),
@@ -129,6 +133,9 @@ export const statusSchema = z.object({
       feedback_age: num.nullish(),
       counts: z.object({
         heartbeat_reply: num.optional(),
+        submitted: num.optional(),
+        send_errors: num.optional(),
+        tx_gap_cleared: num.optional(),
         zoom_reports: num.optional(),
       }),
     })

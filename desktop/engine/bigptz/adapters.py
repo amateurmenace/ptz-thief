@@ -1,3 +1,5 @@
+import json
+from .image_control import valid_read, valid_edit
 import queue, math, subprocess, sys, time, threading
 from pathlib import Path
 from collections import deque
@@ -46,6 +48,7 @@ class Atem:
     def __init__(self, cfg):
         self.cfg = cfg
         self.ready = self.one_push_available = self.awb_available = False
+        self.image_sample = None
         self.card_available = False
         self.card_sample = None
         self.sony_control, self.visible_near_once = True, False
@@ -93,7 +96,7 @@ class Atem:
             line = self.lines.get(timeout=8)
         except queue.Empty:
             line = None
-        if line not in (b"READY 6", b"READY 6 AF", b"READY 6 AWB", b"READY 6 AF AWB", b"READY 6 CARD", b"READY 6 AF CARD"):
+        if line not in (b"READY 6", b"READY 6 AF", b"READY 6 AWB", b"READY 6 AF AWB", b"READY 6 CARD", b"READY 6 AF CARD", b"READY 6 AWB CARD", b"READY 6 AF AWB CARD"):
             self.close()
             if sys.platform == "darwin":
                 failure = {
@@ -118,14 +121,21 @@ class Atem:
             return
         if not self.lines.empty():
             line = self.lines.get_nowait()
-            if line and self.pending is not None and self.last.get("meter") and line.startswith(b"PAIR "):
+            if (line and self.pending is not None and self.last.get("image_read")
+                    and line.startswith(b"IMAGE ")):
+                values = json.loads(line[6:])
+                if type(values) is not dict or not all(valid_read(k, v) for k,v in values.items()):
+                    raise Unavailable("Invalid image settings")
+                self.image_sample = (self.last["image_read"], values)
+                self.pending = None
+            elif line and self.pending is not None and self.last.get("meter") and line.startswith(b"PAIR "):
                 k, t = map(int, line.split()[1:])
                 if not (2500 <= k <= 10000 and -50 <= t <= 50):
                     raise Unavailable("Invalid white balance reading")
                 self.card_sample = (self.last["meter"], k, t, time.monotonic())
                 self.pending = None
             elif line == b"REFUSED" and self.pending is not None and (
-                self.last.get("card") or self.last.get("meter")
+                self.last.get("card") or self.last.get("meter") or self.last.get("image_set")
             ):
                 self.last["refused"] = True
                 self.pending = self.card_sample = None
@@ -186,6 +196,39 @@ class Atem:
         self.pending = time.monotonic()
         self.last = {"input": 6, "one_push": True, "sdk_accepted": False}
         self.proc.stdin.write(b"ONE_PUSH\n")
+
+    def image(self, token, edit=None):
+        self.health()
+        if (not self.ready or self.pending is not None or self.cfg.get("atem_input") != 6
+                or not self.sony_control):
+            raise Unavailable("Wait for HDMI 6 camera control")
+        if edit is None:
+            self.last = {"input": 6, "image_read": token}
+            command = "IMAGE"
+        else:
+            key, index = edit.get("setting"), edit.get("component")
+            old, value = edit.get("previous"), edit.get("value")
+            if (not self.image_sample or self.image_sample[0] != edit.get("reading")
+                    or type(key) is not str or not valid_edit(
+                        key, self.image_sample[1].get(key), index, old, value)):
+                raise Unavailable("Refresh HDMI 6 and check the adjustment range")
+            self.last = {"input": 6, "image_set": token, "sdk_accepted": False}
+            self.card_sample = None
+            command = f"ADJUST {key} {index} {old} {value}"
+        self.image_sample = None
+        self.pending = time.monotonic()
+        self.proc.stdin.write((command+"\n").encode())
+
+    def set_kelvin(self, token, k):
+        self.health()
+        if (not self.card_available or not self.ready or self.pending is not None
+                or self.cfg["atem_input"] != 6 or not self.sony_control
+                or type(k) is not int or not 3200 <= k <= 5600):
+            raise Unavailable("Check manual color control and enter 3200–5600 K")
+        self.card_sample = None
+        self.pending = time.monotonic()
+        self.last = {"input": 6, "card": token, "kelvin": k, "sdk_accepted": False}
+        self.proc.stdin.write(f"KELVIN {k}\n".encode())
 
     def white_card(self, token, proposal=None):
         self.health()

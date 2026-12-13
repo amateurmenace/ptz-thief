@@ -48,6 +48,7 @@ static int checkPath(const char *ip, const char *port) {
 #include <iostream>
 #include <sstream>
 #include <arpa/inet.h>
+#include "image.hpp"
 
 template<class T> struct SdkRef {
     T *p = nullptr;
@@ -145,12 +146,21 @@ int main(int argc, char **argv) {
             && values[0] >= 2500 && values[0] <= 10000 && std::abs(values[1]) <= 50;
     };
     int16_t current[2]{};
-    bool card = !whiteBalance && cc->GetParameterInfo(target, 1, 2, &pairType, &pairCount) == S_OK
+    bool card = cc->GetParameterInfo(target, 1, 2, &pairType, &pairCount) == S_OK
         && pairType == bmdSwitcherCameraControlParameterTypeSigned16Bit && pairCount == 2 && readPair(current);
-    std::cout << "READY " << target << (onePush ? " AF" : "") << (whiteBalance ? " AWB" : card ? " CARD" : "") << std::endl;
+    std::cout << "READY " << target << (onePush ? " AF" : "") << (whiteBalance ? " AWB" : "") << (card ? " CARD" : "") << std::endl;
     if (mode == "inspect") { sw->RemoveCallback(lost.p); return 0; }
+    ImageSettings image(cc.p);
     std::string line;
     while (std::getline(std::cin, line)) {
+        if (line == "IMAGE") {
+            image.read();
+            continue;
+        }
+        if (line.rfind("ADJUST ",0)==0) {
+            std::cout << (image.adjust(line.substr(7)) ? "ACCEPTED" : "REFUSED") << std::endl;
+            continue;
+        }
         if (line == "ONE_PUSH" && onePush) {
             // Instantaneous autofocus has no payload. No mode or camera changes.
             if (cc->SetFlags(target, 0, 1, 0, nullptr) != S_OK) return 14;
@@ -160,6 +170,16 @@ int main(int argc, char **argv) {
         if (line == "AUTO_WB" && whiteBalance) {
             if (cc->SetFlags(target, 1, 3, 0, nullptr) != S_OK) return 15;
             std::cout << "ACCEPTED" << std::endl;
+            continue;
+        }
+        if (card && line.rfind("KELVIN ",0)==0) {
+            std::istringstream args(line.substr(7));
+            int k=0;
+            std::string extra;
+            bool valid = (args >> k) && !(args >> extra) && k>=3200 && k<=5600 && readPair(current);
+            if (valid) current[0] = static_cast<int16_t>(k);
+            bool sent = valid && cc->SetInt16s(target, 1, 2, 2, current) == S_OK;
+            std::cout << (sent ? "ACCEPTED" : "REFUSED") << std::endl;
             continue;
         }
         if (card && line == "READ_WB") {

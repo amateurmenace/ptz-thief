@@ -371,11 +371,11 @@ export class Studio {
     if (phase === 'end') return this.releaseGesture(id)
     const s = this.current
     const first = phase === 'start'
+    const readOnly = first && channel === 'image_read' && !s?.armed
     if (
       !s ||
       !compatible(s) ||
-      !this.owned ||
-      !s.armed ||
+      (!readOnly && (!this.owned || !s.armed)) ||
       !this.foreground() ||
       !this.visible() ||
       this.key ||
@@ -389,7 +389,7 @@ export class Studio {
       s.route_fault ||
       s.ronin_running ||
       !s.raveneye_client_connected ||
-      !s.sony.activity?.virtual_tally ||
+      (!readOnly && !s.sony.activity?.virtual_tally) ||
       s.presets?.moving_to ||
       s.pictures?.pending ||
       s.sony_control?.held.length ||

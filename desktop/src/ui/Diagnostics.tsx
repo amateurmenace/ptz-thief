@@ -1,17 +1,34 @@
 import { Cable, Radio, ArrowRight, Activity, ScanLine } from 'lucide-react'
 import { routeKeys, routes } from '../core/profile.ts'
 import { Data, Dot, Notice, onOff, names } from './common.tsx'
-import { offline } from './Monitor.tsx'
+import { LiveDetails } from './Workspace.tsx'
+import { Commands, Meters, offline } from './Telemetry.tsx'
 import type { Frame } from './feed.ts'
 
-export function Diagnostics({ feed, demo }: { feed: Frame; demo: () => void }) {
+export function Diagnostics({
+  feed,
+  demo,
+  locked,
+  rigSetup,
+  lens,
+  response,
+  back,
+}: {
+  feed: Frame
+  demo: () => void
+  locked: boolean
+  rigSetup: () => void
+  lens: () => void
+  response?: () => void
+  back: () => void
+}) {
   const s = feed.status,
     sim = feed.source === 'demo',
     sony = s?.sony.activity,
     ctrl = s?.sony_control,
     last = sony?.last_control
   return (
-    <main>
+    <main data-demo={sim}>
       <div className="pagehead">
         <div>
           <h1>Diagnostics</h1>
@@ -23,23 +40,27 @@ export function Diagnostics({ feed, demo }: { feed: Frame; demo: () => void }) {
                 : 'Local bridge · 127.0.0.1:8765'}
           </p>
         </div>
-        {!s && (
-          <button onClick={demo}>
-            Explore demo <ArrowRight />
-          </button>
-        )}
+        <div className="actions">
+          <button onClick={back}>Control room</button>
+          {response && <button onClick={response}>Response settings</button>}
+          <button onClick={rigSetup}>{locked ? 'View rig settings' : 'Bridge settings'}</button>
+          {!s && !locked && (
+            <button onClick={demo}>
+              Explore demo <ArrowRight />
+            </button>
+          )}
+        </div>
       </div>
       {!s ? (
         <section className="panel form-section">
           <h2>{feed.error ? offline[feed.error] : 'Connecting…'}</h2>
           <ol>
             <li>
-              Confirm the bridge is running on this computer. PTZ Thief monitors an existing service and
-              does not install one.
+              Open Control and choose Connect to start the built-in bridge or join a compatible local bridge.
             </li>
             <li>
-              Check that the operator can see the local bridge page. If it is already running, leave it
-              open. Never run two bridges.
+              Check that the operator can see the local bridge page. If it is already running, leave it open.
+              Never run two bridges.
             </li>
             <li>
               {feed.error === 'invalid'
@@ -47,10 +68,22 @@ export function Diagnostics({ feed, demo }: { feed: Frame; demo: () => void }) {
                 : 'If a session was active, check the rig in person. Ask the operator to stop using the bridge controls.'}
             </li>
           </ol>
-          <p>PTZ Thief will reconnect automatically. Profiles remain available offline.</p>
+          <p>
+            Profiles remain available offline. After a lost session, reconnect from Control and verify the rig
+            before arming.
+          </p>
         </section>
       ) : (
         <>
+          <section className="signal-title">
+            <span>{s.zoom_profile.lens}</span>
+            <b>{sim ? 'Demo · No output' : s.armed ? 'Armed' : 'Disarmed'}</b>
+          </section>
+          <LiveDetails s={s} ms={feed.ms} />
+          <div className="diagnostic-meters">
+            <Commands s={s} history={feed.history} />
+            <Meters s={s} lens={lens} />
+          </div>
           {s.route_fault && (
             <Notice tone="bad">
               {s.route_fault} · Stop at the bridge and check the physical connections before continuing.
@@ -69,8 +102,7 @@ export function Diagnostics({ feed, demo }: { feed: Frame; demo: () => void }) {
           )}
           {s.waiting_for_sony_release.length > 0 && (
             <Notice tone="bad">
-              Release {s.waiting_for_sony_release.map((k) => names[k] ?? k).join(', ')} before
-              continuing.
+              Release {s.waiting_for_sony_release.map((k) => names[k] ?? k).join(', ')} before continuing.
             </Notice>
           )}
           <div className="routes">
@@ -116,10 +148,7 @@ export function Diagnostics({ feed, demo }: { feed: Frame; demo: () => void }) {
                     sony?.relay_connected == null ? '—' : sony.relay_connected ? 'Connected' : 'Lost',
                   ],
                   ['Virtual tally', onOff(sony?.virtual_tally)],
-                  [
-                    'Last seen',
-                    s.sony_last_seen_s != null ? s.sony_last_seen_s.toFixed(2) + ' s ago' : null,
-                  ],
+                  ['Last seen', s.sony_last_seen_s != null ? s.sony_last_seen_s.toFixed(2) + ' s ago' : null],
                   ['Valid / malformed', sony ? sony.valid_envelopes + ' / ' + sony.malformed : null],
                   ['Unsupported', sony?.unsupported],
                   [
@@ -175,8 +204,7 @@ export function Diagnostics({ feed, demo }: { feed: Frame; demo: () => void }) {
                 ]}
               />
               <p>
-                Inspect the image to confirm focus. An SDK receipt only confirms the request was
-                accepted.
+                Inspect the image to confirm focus. An SDK receipt only confirms the request was accepted.
               </p>
             </section>
           </div>

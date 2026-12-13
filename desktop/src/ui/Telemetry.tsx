@@ -1,19 +1,7 @@
-import {
-  Activity,
-  ArrowUpRight,
-  Aperture,
-  Focus,
-  Shield,
-  Timer,
-  Unplug,
-  SlidersHorizontal,
-  ScanLine,
-  Scan,
-  ArrowRight,
-} from 'lucide-react'
+import { Activity, ArrowUpRight, Aperture, Focus, ScanLine, Scan } from 'lucide-react'
 import { axes, channelKeys, report, type Status, type Sample } from '../core/status.ts'
-import { pad, type Marks } from '../core/profile.ts'
-import { Dot, Notice, names } from './common.tsx'
+import { type Marks } from '../core/profile.ts'
+import { Dot } from './common.tsx'
 import type { Frame } from './feed.ts'
 export const offline: Record<string, string> = {
   offline: 'No bridge on this computer',
@@ -23,7 +11,7 @@ export const offline: Record<string, string> = {
 }
 const signed = (v: number) =>
   v === 0 ? '0.00' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(Math.abs(v) < 0.1 ? 3 : 2)
-function Schematic({ s }: { s: Status | null }) {
+export function Schematic({ s }: { s: Status | null }) {
   const channels = ['pan_tilt', 'zoom', 'focus'] as const
   const labels = [
     ['Pan / Tilt', 'RavenEye'],
@@ -155,9 +143,7 @@ export function Commands({ s, history }: { s: Status; history: Sample[] }) {
           )
         })}
       </div>
-      <p className="hint">
-        Sampled commands only. No physical position feedback for pan, tilt or focus.
-      </p>
+      <p className="hint">Sampled commands only. See motor readings and focus requests below.</p>
     </section>
   )
 }
@@ -193,17 +179,10 @@ export function Ruler({
           />
         ))}
         {marks &&
-          [wide, tele].map((pos, i) => (
-            <path key={i} d={`M${pos} 29v13`} stroke="#e0e9da" strokeWidth="2" />
-          ))}
+          [wide, tele].map((pos, i) => <path key={i} d={`M${pos} 29v13`} stroke="#e0e9da" strokeWidth="2" />)}
         {target != null && inside(target) && <path d={`M${x(target)} 48l-5 6h10Z`} fill="#98bcff" />}
         {reading != null && inside(reading) && (
-          <path
-            d={`M${x(reading)} 45V10l-5-6h10l-5 6`}
-            stroke="#c6f75b"
-            fill="#c6f75b"
-            strokeWidth="2"
-          />
+          <path d={`M${x(reading)} 45V10l-5-6h10l-5 6`} stroke="#c6f75b" fill="#c6f75b" strokeWidth="2" />
         )}
       </svg>
       <div className="row mono muted">
@@ -223,12 +202,13 @@ export function bridgeMarks(s: Status): Marks | null {
     end: p.mount_range?.[1] ?? p.tele,
   }
 }
-function Feedback({ s, lens }: { s: Status; lens: () => void }) {
+export function Meters({ s, lens }: { s: Status; lens: () => void }) {
   const { reading, stable } = report(s),
     marks = bridgeMarks(s)
   const target =
     s.last_raveneye_command?.channel === 'zoom' ? (s.last_raveneye_command.commanded_raw ?? null) : null
   const last = s.last_atem_command
+  const offset = s.active.focus?.command[0] ?? (last?.one_push ? null : last?.commanded_offset)
   const outside =
     marks &&
     reading != null &&
@@ -271,22 +251,32 @@ function Feedback({ s, lens }: { s: Status; lens: () => void }) {
           </h2>
           <span className="mono muted">ATEM · HDMI {s.atem_input ?? '—'}</span>
         </div>
+        <div className="focus-meter" aria-label="Relative electronic focus request">
+          <div>
+            <span>Near</span>
+            <span>Requested offset</span>
+            <span>Far</span>
+          </div>
+          <div className="focus-scale">
+            {offset != null && (
+              <i style={{ left: 50 + Math.max(-1, Math.min(1, offset / 0.0625)) * 48 + '%' }} />
+            )}
+          </div>
+        </div>
         <div className="focusdata">
           <div>
             <span>Last request</span>
             <b>
               {last?.one_push
                 ? 'One-push AF'
-                : last?.commanded_offset != null
-                  ? (last.commanded_offset > 0 ? '+' : '') + last.commanded_offset
+                : offset != null
+                  ? (offset > 0 ? '+' : '') + Math.round(offset * 2048) + ' / 2048'
                   : '—'}
             </b>
           </div>
           <div>
             <span>SDK receipt</span>
-            <b>
-              {!last || last.sdk_accepted == null ? '—' : last.sdk_accepted ? 'Accepted' : 'Unconfirmed'}
-            </b>
+            <b>{!last || last.sdk_accepted == null ? '—' : last.sdk_accepted ? 'Accepted' : 'Unconfirmed'}</b>
           </div>
         </div>
         <div className="row focusfoot">
@@ -300,109 +290,18 @@ function Feedback({ s, lens }: { s: Status; lens: () => void }) {
     </>
   )
 }
-export function Monitor({
-  feed,
-  go,
-  demo,
-}: {
-  feed: Frame
-  go: (p: 'Rig setup' | 'Lens marks' | 'Diagnostics') => void
-  demo: () => void
-}) {
-  const s = feed.status,
-    isDemo = feed.source === 'demo'
-  if (!s)
-    return (
-      <main className="welcome">
-        <Schematic s={null} />
-        <article>
-          <div className="kicker">
-            <Unplug /> {feed.error ? 'Bridge offline' : 'Connecting'}
-          </div>
-          <h1>{feed.error ? offline[feed.error] : 'Looking for the bridge…'}</h1>
-          <p>
-            Open Control to rehearse a move with the built-in engine. For external monitoring, run a
-            compatible bridge on this computer.
-          </p>
-          <div className="actions">
-            <button className="primary" onClick={() => go('Rig setup')}>
-              <SlidersHorizontal />
-              Rig setup
-            </button>
-            <button onClick={demo}>
-              Explore demo <ArrowRight />
-            </button>
-          </div>
-          <button className="bare" onClick={() => go('Diagnostics')}>
-            Check connection <ArrowUpRight />
-          </button>
-        </article>
-      </main>
-    )
-  const [group, camera] = s.sony.slot.split('-')
-  const left =
-    s.sony_control?.seconds_left ?? s.joystick_test?.seconds_left ?? s.supervised_test?.remaining_s
-  const release = s.waiting_for_sony_release
-  return (
-    <main data-demo={isDemo} className="monitor">
-      <div className="pagehead">
-        <div className="camera-title">
-          <div className="slot">{camera ?? '—'}</div>
-          <div>
-            <div className="kicker">
-              Group {group} <i />{' '}
-              {isDemo ? 'Demo rig' : s.sony.listener === 'off' ? 'Listener off' : s.hardware.controller}
-            </div>
-            <h1>{s.zoom_profile.lens}</h1>
-          </div>
-        </div>
-        <div className="session">
-          <div>
-            <span className={'state ' + (s.armed ? 'warning' : '')}>
-              <Shield />
-              {isDemo ? 'Demo · No output' : s.armed ? 'Armed' : 'Disarmed'}
-            </span>
-            {s.armed && left != null && !isDemo && (
-              <span className="time">
-                <Timer />
-                {pad(Math.floor(Math.ceil(left) / 60))}:{pad(Math.ceil(left) % 60)}
-              </span>
-            )}
-          </div>
-          <small>{isDemo ? 'Simulated telemetry' : s.reason}</small>
-        </div>
-      </div>
-      {s.mode === 'simulation' && !isDemo && <Notice>Bridge simulation · No hardware output</Notice>}
-      {s.armed && s.mode === 'hardware' && (
-        <Notice tone="bad">
-          Use the bridge controls to stop. Closing PTZ Thief will leave the session running.
-        </Notice>
-      )}
-      {(s.route_fault || release.length > 0) && (
-        <Notice tone="bad">
-          {s.route_fault ||
-            'Release the Sony controls for ' + release.map((c) => names[c] ?? c).join(', ')}
-        </Notice>
-      )}
-      <div className="dashboard">
-        <Schematic s={s} />
-        <Commands s={s} history={feed.history} />
-        <Feedback s={s} lens={() => go('Lens marks')} />
-      </div>
-    </main>
-  )
-}
 export function Footer({ feed, go }: { feed: Frame; go: () => void }) {
   const s = feed.status
   const listener = s?.sony.listener.toLowerCase()
-  const relay = listener === 'companion' || listener?.startsWith('companion-')
+  const relay =
+    listener === 'built-in-relay' || listener === 'companion' || listener?.startsWith('companion-')
   const input = relay
     ? 'Companion'
     : listener === 'off'
       ? 'Sony off'
       : listener === 'loopback'
         ? 'Sony loopback'
-        : ['belkin', 'direct', 'direct visca'].includes(listener ?? '')
+        : ['belkin', 'direct', 'direct visca', 'built-in-direct'].includes(listener ?? '')
           ? 'Direct VISCA'
           : 'Sony input'
   return (
@@ -417,9 +316,7 @@ export function Footer({ feed, go }: { feed: Frame; go: () => void }) {
           RavenEye
         </span>
         <span>
-          <Dot
-            on={s?.mode === 'simulation' && feed.source !== 'demo' ? null : s?.channels.focus.available}
-          />
+          <Dot on={s?.mode === 'simulation' && feed.source !== 'demo' ? null : s?.channels.focus.available} />
           ATEM focus
         </span>
       </button>

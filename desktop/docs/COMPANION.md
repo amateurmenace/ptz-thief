@@ -10,7 +10,7 @@
 | The controller has a dedicated VISCA port on this computer | Choose Connect for Studio. For a standalone test, use Advanced tools → Sony joystick. Confirm the dedicated port is free. No module is needed, even if Companion is running for something else. |
 | Companion already shares that port on this computer | Set up one PTZ Thief relay below. Wait for **Companion relay detected** before confirming the handoff. |
 | The commissioned Sony 01-05 bridge runs on this computer | Choose [Control → Connect](BRIDGE.md) for performance, ATEM preview and presets. Retain its existing Companion connection. Skip the optional module below. |
-| A separate bridge or another operator already runs the rig | Keep that installation in charge. Use Monitor → Local bridge if the bridge is on this computer. Leave its relay and controls alone. |
+| A separate bridge or another operator already runs the rig | Keep that installation in charge. Use Diagnostics → Local bridge if the bridge is on this computer. Leave its relay and controls alone. |
 
 ## One-time setup for a shared port
 
@@ -33,7 +33,7 @@ Use the same computer and operating system account for both apps. This module ta
 
 ## Troubleshooting
 
-**Port busy** means another process may already own it. Use this relay if Companion owns a shared socket. For an existing bridge use Monitor. For an unknown owner, leave control disconnected until the technician verifies the assignment.
+**Port busy** means another process may already own it. Use this relay if Companion owns a shared socket. For an existing bridge use Diagnostics. For an unknown owner, leave control disconnected until the technician verifies the assignment.
 
 **Check Companion** or a duplicate registration means the local connection needs attention. Confirm there is one enabled connection for this controller, then save it again while disconnected. Both applications need access to the same local user profile. Do not copy the relay's temporary registration to another account. If the error persists, leave the rig disarmed and contact the technician.
 

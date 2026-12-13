@@ -103,7 +103,8 @@ export async function lab(root: string, raw: unknown) {
 }
 
 const lost = 'Studio connection lost. Check that the rig stopped before reconnecting.'
-export class Embedded {
+export class WorkerPipe {
+  protected acknowledged = false
   private child: ChildProcessWithoutNullStreams
   private pending = new Map<number, (e: string, value?: any) => void>()
   private sequence = 0
@@ -113,8 +114,8 @@ export class Embedded {
     return this.reason
   }
   private closed = false
-  constructor(root: string) {
-    const child = (this.child = spawn(executable(root), args(root, 'bridge.py'), {
+  constructor(root: string, script: 'bridge.py' | 'multi.py') {
+    const child = (this.child = spawn(executable(root), args(root, script), {
       cwd: root,
       windowsHide: true,
       env,
@@ -132,6 +133,7 @@ export class Embedded {
       try {
         if (line.length > 1600000) throw Error()
         const msg = JSON.parse(line)
+        if (msg.closed === true) this.acknowledged = true
         if (msg.fatal) return this.fail(String(msg.fatal).slice(0, 300))
         this.pending.get(msg.id)?.(msg.error || '', msg.value)
       } catch {
@@ -144,7 +146,7 @@ export class Embedded {
     for (const resolve of this.pending.values()) resolve(this.reason)
     this.child.stdin.destroy()
   }
-  private ask(data: object, ms: number): Promise<any> {
+  protected ask(data: object, ms: number): Promise<any> {
     if (this.reason || this.closed || this.pending.size >= 12)
       return Promise.reject(Error(this.reason || lost))
     const id = ++this.sequence
@@ -162,6 +164,21 @@ export class Embedded {
       this.child.stdin.write(JSON.stringify({ ...data, id, at: Date.now() }) + '\n')
     })
   }
+  async close() {
+    if (!this.closed) {
+      this.closed = true
+      this.child.stdin.end('{"action":"close"}\n')
+    }
+    const kill = setTimeout(() => this.child.kill(), 2500)
+    await this.exited
+    clearTimeout(kill)
+  }
+}
+
+export class Embedded extends WorkerPipe {
+  constructor(root: string) {
+    super(root, 'bridge.py')
+  }
   async start(config: object) {
     const state = statusSchema.parse(await this.ask({ ...config, action: 'open' }, 18500))
     if (state.armed || state.mode !== 'hardware') throw Error('Expected a disarmed hardware session.')
@@ -169,9 +186,7 @@ export class Embedded {
   async poll(ms: number): Promise<Snapshot> {
     const at = Date.now()
     try {
-      const status = statusSchema.parse(
-        await this.ask({ action: 'request', path: '/status', body: {} }, ms),
-      )
+      const status = statusSchema.parse(await this.ask({ action: 'request', path: '/status', body: {} }, ms))
       return { at: Date.now(), status, ms: Date.now() - at }
     } catch {
       return { error: 'offline' }
@@ -191,14 +206,5 @@ export class Embedded {
     )
       throw Error('No fresh frame')
     return image
-  }
-  async close() {
-    if (!this.closed) {
-      this.closed = true
-      this.child.stdin.end('{"action":"close"}\n')
-    }
-    const kill = setTimeout(() => this.child.kill(), 2500)
-    await this.exited
-    clearTimeout(kill)
   }
 }

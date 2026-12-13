@@ -28,7 +28,7 @@ import { slot, routes, routeKeys, type RouteCheck } from '../core/profile.ts'
 import type { Action, Result, Start } from '../core/engine.ts'
 import { report, sample, type Status, type Sample } from '../core/status.ts'
 import type { Frame } from './feed.ts'
-import { Commands, Ruler, bridgeMarks } from './Monitor.tsx'
+import { Schematic, Commands, Ruler, bridgeMarks } from './Telemetry.tsx'
 import { Data, Notice, Dot, Dialog } from './common.tsx'
 import { Lab, SetupCheck } from './Tools.tsx'
 import { OfflineTimes } from './Transitions.tsx'
@@ -42,12 +42,14 @@ type Props = {
   checking: (active: boolean) => void
   rig?: Rig
   feed: Frame
+  publish: (value: Frame) => void
   lock: (v: boolean) => void
   setup: () => void
 }
 export function Control({
   rig,
   feed,
+  publish,
   lock,
   setup,
   checking,
@@ -98,6 +100,18 @@ export function Control({
     epoch = useRef(0),
     busy = useRef(false),
     last = useRef(0)
+  useEffect(() => {
+    if (s)
+      publish({
+        status: s,
+        history,
+        at: last.current,
+        source: 'bridge',
+        ms: null,
+        error: null,
+        lostArmed: false,
+      })
+  }, [s, history, publish])
   const active = !!s
   const bench = mode === 'bench',
     direct = mode === 'joystick'
@@ -281,43 +295,46 @@ export function Control({
             </button>
           </div>
         </div>
-        <section className="connect-home panel">
-          <div className="home-line">
-            <div>
-              <div className="kicker">
-                <Radio /> Studio · Sony 01-05
+        <div className="entry">
+          <Schematic s={feed.status} />
+          <section className="connect-home panel">
+            <div className="home-line">
+              <div>
+                <div className="kicker">
+                  <Radio /> Studio · Sony 01-05
+                </div>
+                <h2>{rig?.plan.site || 'Connect your rig'}</h2>
+                <p>
+                  {rig
+                    ? 'PTZ Thief finds the bridge on this computer or starts one for you.'
+                    : 'First time here? Use Guided setup to save your rig. If your bridge is already running, click Connect.'}
+                </p>
               </div>
-              <h2>{rig?.plan.site || 'Connect your rig'}</h2>
-              <p>
-                {rig
-                  ? 'PTZ Thief finds the bridge on this computer or starts one for you.'
-                  : 'First time here? Use Guided setup to save your rig. If your bridge is already running, click Connect.'}
-              </p>
+              <button
+                className="primary connect-bridge"
+                disabled={pending || finding || editor.busy}
+                onClick={startStudio}
+              >
+                <Power />
+                {finding ? 'Checking…' : 'Connect'}
+              </button>
             </div>
-            <button
-              className="primary connect-bridge"
-              disabled={pending || finding || editor.busy}
-              onClick={startStudio}
-            >
-              <Power />
-              {finding ? 'Checking…' : 'Connect'}
-            </button>
-          </div>
-          <div className="connect-steps">
-            <div>
-              <b>01　Connect</b>
-              <p>Close Ronin. Keep the controller centered. Connecting won’t arm the rig.</p>
+            <div className="connect-steps">
+              <div>
+                <b>01　Connect</b>
+                <p>Close Ronin. Keep the controller centered. Connecting won’t arm the rig.</p>
+              </div>
+              <div>
+                <b>02　Check connections</b>
+                <p>Look for the picture. Select group 1, camera 5 on the Sony. Check for yellow.</p>
+              </div>
+              <div>
+                <b>03　Arm controls</b>
+                <p>Check clearance, then arm once for joystick, zoom, focus and preset recall.</p>
+              </div>
             </div>
-            <div>
-              <b>02　Check connections</b>
-              <p>Look for the picture. Select group 1, camera 5 on the Sony. Check for yellow.</p>
-            </div>
-            <div>
-              <b>03　Arm controls</b>
-              <p>Check clearance, then arm once for joystick, zoom, focus and preset recall.</p>
-            </div>
-          </div>
-        </section>
+          </section>
+        </div>
         <div className="home-tools">
           <button
             className="guided-button"
@@ -419,8 +436,8 @@ export function Control({
               {bench ? (
                 <>
                   <p>
-                    Run the same timing and stop logic with a virtual camera. You’ll see your commands on
-                    the traces. No device sockets open.
+                    Run the same timing and stop logic with a virtual camera. You’ll see your commands on the
+                    traces. No device sockets open.
                   </p>
                   <Data
                     items={[
@@ -432,8 +449,8 @@ export function Control({
                 </>
               ) : !rig ? (
                 <p>
-                  Save a profile in Rig setup. Verify the camera, connections and lens on this computer
-                  before continuing.
+                  Save a profile in Rig setup. Verify the camera, connections and lens on this computer before
+                  continuing.
                 </p>
               ) : (
                 <>
@@ -483,8 +500,8 @@ export function Control({
                   ) : occupied ? (
                     <Notice tone="bad">
                       {feed.status
-                        ? 'An external bridge is running. Use Monitor or arrange a handoff.'
-                        : 'Waiting for a clear bridge port. Check Monitor before switching.'}
+                        ? 'An external bridge is running. Use Diagnostics or arrange a handoff.'
+                        : 'Waiting for a clear bridge port. Check Diagnostics before switching.'}
                     </Notice>
                   ) : (
                     <>
@@ -505,16 +522,16 @@ export function Control({
                             checked={zoom}
                             onChange={(e) => include(e.target.checked)}
                           />
-                          Enable zoom. I verified the motor, lens, direction and limits on this mounting
-                          (wide {rig.marks.wide}, tele {rig.marks.tele}).
+                          Enable zoom. I verified the motor, lens, direction and limits on this mounting (wide{' '}
+                          {rig.marks.wide}, tele {rig.marks.tele}).
                         </label>
                       ) : (
                         <small>Zoom stays disabled until you save and verify lens marks.</small>
                       )}
                       {direct && (
                         <p>
-                          Only for a dedicated, trusted controller network. Select camera {slot(rig.plan)}{' '}
-                          and center the controls. Arm only after confirming the selected input.
+                          Only for a dedicated, trusted controller network. Select camera {slot(rig.plan)} and
+                          center the controls. Arm only after confirming the selected input.
                         </p>
                       )}
                     </>
@@ -564,8 +581,8 @@ export function Control({
               detected”.
             </p>
             <Notice>
-              Keep existing camera connections intact. If a studio bridge already manages the controller,
-              use Monitor. Never enable duplicate relays.
+              Keep existing camera connections intact. If a studio bridge already manages the controller, use
+              Diagnostics. Never enable duplicate relays.
             </Notice>
           </Dialog>
         )}
@@ -617,10 +634,7 @@ export function Control({
             <>
               <Data
                 items={[
-                  [
-                    'Sony ' + s.sony.slot,
-                    s.sony.activity?.virtual_tally ? 'Tally on' : 'Waiting for tally',
-                  ],
+                  ['Sony ' + s.sony.slot, s.sony.activity?.virtual_tally ? 'Tally on' : 'Waiting for tally'],
                   [
                     'Controller',
                     s.sony_last_seen_s == null ? 'No traffic' : s.sony_last_seen_s.toFixed(1) + ' s ago',

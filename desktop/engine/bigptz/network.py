@@ -59,8 +59,14 @@ def verified(cfg, name):
             raise Unavailable("Use a unicast device address.")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         probe.connect((peer, 9))  # OS route selection only
-        if probe.getsockname()[0] != local:
+        # A second Sony destination may be a local alias on the same LAN.
+        # The host verified both addresses on the same physical device.
+        expected = path.get("route_source", local) if name == "sony" else local
+        if probe.getsockname()[0] != expected:
             raise Unavailable("The system changed adapters. Check routes in Rig setup.")
+    if name == "sony" and expected != local:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as alias:
+            alias.bind((local, 0))  # fail if the configured alias disappears
     return path
 
 

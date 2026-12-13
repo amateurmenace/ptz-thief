@@ -1,5 +1,6 @@
 """Win64 COM focus adapter. Derive interface IDs and vtable slots from the bundled SDK."""
 
+import json
 import math
 import re
 import sys
@@ -35,6 +36,8 @@ def bindings():
 
 def run(address):
     import ctypes as c
+
+    from bigptz.image_control import FIELDS, F, B, I as INT32_KIND, H, V, valid_read, valid_edit
 
     ids, slots = bindings()
     I, U, P, D = c.c_int32, c.c_uint32, c.c_void_p, c.c_double
@@ -105,10 +108,70 @@ def run(address):
             return
         af = supported(1, 0x63637662, 0)
         wb = supported(3, 0x63637662, 0, group=1)
-        print("READY 6" + (" AF" if af else "") + (" AWB" if wb else ""), flush=True)
+
+        def read_pair():
+            count, pair = U(2), (c.c_int16 * 2)()
+            if (call(cc, camera, "GetInt16s", 6, 1, 2, c.byref(count), pair) == 0
+                    and count.value == 2 and 2500 <= pair[0] <= 10000 and abs(pair[1]) <= 50):
+                return pair
+            return None
+
+        types = {F: ("Floats", D), B: ("Int8s", c.c_int8), H: ("Int16s", c.c_int16), INT32_KIND: ("Int32s", I)}
+
+        def picture_field(key):
+            group, param, kind, bounds = FIELDS[key]
+            if not supported(param, kind, len(bounds), group=group):
+                return None
+            if kind == V:
+                return []
+            method, scalar = types[kind]
+            count = U(len(bounds))
+            data = (scalar * count.value)()
+            if (call(cc, camera, "Get" + method, 6, group, param, c.byref(count), data) == 0
+                    and count.value == len(bounds) and valid_read(key, list(data))):
+                return list(data)
+            return None
+
+        def adjust(line):
+            try:
+                _, name, index, old, value = line.split()
+                index, old, value = int(index), float(old), float(value)
+                current = picture_field(name)
+                if not valid_edit(name, current, index, old, value):
+                    return False
+            except (KeyError, ValueError, OverflowError):
+                return False
+            group, param, kind, _ = FIELDS[name]
+            if kind == V:
+                return call(cc, camera, "SetFlags", 6, group, param, 0, None) == 0
+            method, scalar = types[kind]
+            current[index] = value if kind == F else int(value)
+            data = (scalar * len(current))(*current)
+            return call(cc, camera, "Set" + method, 6, group, param, len(current), data) == 0
+
+        manual = supported(2, 0x63637331, 2, group=1) and read_pair() is not None
+        print("READY 6" + (" AF" if af else "") + (" AWB" if wb else "")
+              + (" CARD" if manual else ""), flush=True)
         for line in sys.stdin:
+            if line.strip() == "IMAGE":
+                values = {k: v for k in FIELDS if (v := picture_field(k)) is not None}
+                print("IMAGE " + json.dumps(values), flush=True)
+                continue
+            if line.startswith("ADJUST "):
+                print("ACCEPTED" if adjust(line) else "REFUSED", flush=True)
+                continue
             if af and line.strip() == "ONE_PUSH":
                 ok(call(cc, camera, "SetFlags", 6, 0, 1, 0, None))
+            elif manual and line.startswith("KELVIN "):
+                k = int(line[7:])
+                pair = read_pair()
+                if pair is None or not 3200 <= k <= 5600:
+                    print("REFUSED", flush=True)
+                    continue
+                pair[0] = k
+                if call(cc, camera, "SetInt16s", 6, 1, 2, 2, pair) != 0:
+                    print("REFUSED", flush=True)
+                    continue
             elif wb and line.strip() == "AUTO_WB":
                 ok(call(cc, camera, "SetFlags", 6, 1, 3, 0, None))
             else:

@@ -8,7 +8,14 @@ import { adapters, sourceFor } from './service.ts'
 import type { Relay } from './relay.ts'
 import { isIP } from 'node:net'
 
-export async function paths(plan: Plan, direct: boolean, info: Adapter[], lookup = sourceFor, all = false) {
+export async function paths(
+  plan: Plan,
+  direct: boolean,
+  info: Adapter[],
+  lookup = sourceFor,
+  all = false,
+  multi = false,
+) {
   const entries: Record<string, unknown> = {}
   for (const key of all
     ? (['atem', 'raveneye', 'sony'] as const)
@@ -17,7 +24,14 @@ export async function paths(plan: Plan, direct: boolean, info: Adapter[], lookup
       : (['raveneye'] as const)) {
     const spec = routes[key],
       peer = plan[spec.ip]
-    const check = matchRoute(plan, key, info, await lookup(peer))
+    const routed = await lookup(peer)
+    const alias = multi && key === 'sony' && routed !== plan.visca_bind_ip
+    const check = matchRoute(plan, key, info, alias ? plan.visca_bind_ip : routed)
+    if (alias) {
+      const primary = info.filter((a) => a.address === routed)
+      if (!check.device || primary.length !== 1 || primary[0].device !== check.device)
+        throw Error('Sony · Destination and system route must share one controller adapter.')
+    }
     if (!check.ok) throw Error(spec.name + ' · ' + check.reason)
     const local = info.find((a) => a.address === check.source)!
     // Hardware mode is limited to directly attached IPv4 peers.
@@ -36,6 +50,7 @@ export async function paths(plan: Plan, direct: boolean, info: Adapter[], lookup
     )
       throw Error(spec.name + ' · Choose a connected adapter on the same subnet as the device.')
     entries[key] = {
+      ...(multi ? { prefix: bits, ...(alias ? { route_source: routed } : {}) } : {}),
       label: plan[spec.label],
       peer,
       source: check.source,

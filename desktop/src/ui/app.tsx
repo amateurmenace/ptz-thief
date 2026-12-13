@@ -4,19 +4,23 @@ import {
   SlidersHorizontal,
   BookOpen,
   Radio,
-  MonitorDot,
+  PanelsTopLeft,
+  Layers3,
+  Info,
+  CircleStop,
   Joystick,
   Aperture,
   AudioLines,
   ChevronDown,
-  ScrollText,
-  Clock3,
   Play,
 } from 'lucide-react'
 import { emptyLibrary, type Library } from '../core/profile.ts'
 import type { Source } from '../core/status.ts'
-import { useFeed } from './feed.ts'
-import { Footer, Monitor } from './Monitor.tsx'
+import { Multi } from './Multi.tsx'
+import { About, Suite, DeskDetails } from './Workspace.tsx'
+import type { DeskState } from '../core/multi.ts'
+import { useFeed, type Frame } from './feed.ts'
+import { Footer } from './Telemetry.tsx'
 import { Studio } from './Studio.tsx'
 import { Presenter, DisplayWindow, useDesk } from './Presenter.tsx'
 import { Control } from './Control.tsx'
@@ -25,20 +29,35 @@ import { Diagnostics } from './Diagnostics.tsx'
 import { Lens } from './Lens.tsx'
 import { Dialog, Dot, Notice } from './common.tsx'
 import './app.css'
+import './workspace.css'
 const tabs = {
   Control: Joystick,
-  Monitor: MonitorDot,
-  Prompter: ScrollText,
-  Clock: Clock3,
+  'Multi-rig': Layers3,
+  'Tool Suite': PanelsTopLeft,
   'Rig setup': SlidersHorizontal,
   'Lens marks': Aperture,
   Diagnostics: AudioLines,
+  About: Info,
 }
-type Tab = keyof typeof tabs
+type Tab = keyof typeof tabs | 'Clock' | 'Prompter'
+const blank: Frame = {
+  status: null,
+  ms: null,
+  source: 'bridge',
+  error: null,
+  lostArmed: false,
+  history: [],
+  at: 0,
+}
 function App({ version, preview }: { version: string; preview: boolean }) {
   const desk = useDesk()
   const [source, setSource] = useState<Source>(preview ? 'demo' : 'bridge')
-  const [locked, lock] = useState(false)
+  const [single, lock] = useState(false)
+  const [multi, lockMulti] = useState(false)
+  const [row, publishMulti] = useState<DeskState>()
+  const [current, publish] = useState<Frame>(blank)
+  const [response, editResponse] = useState(0)
+  const locked = single || multi
   const [studio, link] = useState(false)
   const attaching = useRef(false)
   const [internal, setInternal] = useState(false)
@@ -66,12 +85,30 @@ function App({ version, preview }: { version: string; preview: boolean }) {
   const [lib, store] = useState<Library>(emptyLibrary),
     [ready, loaded] = useState(false),
     [broken, fail] = useState(false)
-  const [page, change] = useState<Tab>(preview ? 'Monitor' : 'Control'),
+  const [page, change] = useState<Tab>(preview ? 'Diagnostics' : 'Control'),
     [edited, edit] = useState(false),
     [next, request] = useState<Tab | null>(null)
   const local = page === 'Control'
   const presenting = page === 'Prompter' || page === 'Clock'
-  const feed = useFeed(local ? 'bridge' : source, presenting || locked || (local && !checkBridge))
+  const remote = useFeed(
+    local ? 'bridge' : source,
+    locked ||
+      presenting ||
+      page === 'Tool Suite' ||
+      page === 'About' ||
+      page === 'Multi-rig' ||
+      (local && !checkBridge),
+  )
+  const feed = single ? current : remote
+  useEffect(() => {
+    if (!single) {
+      publish(blank)
+      editResponse(0)
+    }
+  }, [single])
+  const here = multi ? 'Multi-rig' : 'Control'
+  const away = locked && page !== here
+  const armed = multi ? row?.rigs.some((r) => r.armed) : feed.status?.armed
   const [popup, open] = useState<'guide' | 'source' | null>(null),
     [busy, block] = useState(false),
     [note, show] = useState(''),
@@ -94,7 +131,7 @@ function App({ version, preview }: { version: string; preview: boolean }) {
     window.ptz.dirty(v)
   }, [])
   function go(tab: Tab) {
-    if (locked || page === tab || busy) return
+    if (page === tab || busy || attaching.current) return
     show('')
     if (edited) request(tab)
     else {
@@ -104,7 +141,7 @@ function App({ version, preview }: { version: string; preview: boolean }) {
     }
   }
   async function commit(lib: Library, message: string) {
-    if (busy || broken || !ready) return false
+    if (busy || broken || !ready || locked) return false
     block(true)
     try {
       await window.ptz.save(lib)
@@ -121,7 +158,7 @@ function App({ version, preview }: { version: string; preview: boolean }) {
     }
   }
   const rig = lib.rigs.find((r) => r.id === lib.selected)
-  const props = { rig, lib, feed, commit, dirty, busy: busy || broken }
+  const props = { rig, lib, feed, commit, dirty, busy: busy || broken || locked }
   const demo = () => setSource('demo')
   return (
     <>
@@ -133,8 +170,7 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           {Object.entries(tabs).map(([tab, Icon]) => (
             <button
               key={tab}
-              disabled={locked && tab !== page}
-              aria-current={page === tab ? 'page' : undefined}
+              aria-current={(presenting ? 'Tool Suite' : page) === tab ? 'page' : undefined}
               onClick={() => go(tab as Tab)}
             >
               <Icon />
@@ -144,58 +180,41 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           ))}
         </nav>
         <div className="actions">
-          {presenting ? (
-            <span className="kicker desk-local">Local displays</span>
-          ) : (
+          {away ? (
             <button
-              disabled={locked}
-              title={local ? 'Monitor a separate bridge' : undefined}
-              className={'source ' + (source === 'demo' ? 'demo' : '')}
-              onClick={() => {
-                if (local) {
-                  setSource('bridge')
-                  go('Monitor')
-                } else open('source')
-              }}
+              className="stop quick-stop"
+              onClick={() =>
+                window.ptz.stopSession().catch(() => say('Stop unconfirmed. Check the rig immediately.'))
+              }
             >
-              {local ? (
-                locked ? (
-                  studio ? (
-                    internal ? (
-                      'Built-in bridge'
-                    ) : (
-                      'Joined bridge'
-                    )
-                  ) : (
-                    'Built-in engine'
-                  )
-                ) : (
-                  <>
-                    <Radio />
-                    View status
-                  </>
-                )
-              ) : source === 'demo' ? (
+              <CircleStop /> {multi ? 'Stop all' : 'Stop & disarm'}
+            </button>
+          ) : locked ? (
+            <button className="source" onClick={() => go('Diagnostics')}>
+              <Dot on={multi ? !!row : !!current.status} />
+              {multi ? 'Desk' : studio ? (internal ? 'Built-in bridge' : 'Joined bridge') : 'Built-in engine'}
+            </button>
+          ) : page === 'Diagnostics' ? (
+            <button className={'source ' + (source === 'demo' ? 'demo' : '')} onClick={() => open('source')}>
+              {source === 'demo' ? (
                 <>
-                  <Play />
-                  Demo
+                  <Play /> Demo
                 </>
               ) : (
                 <>
                   <Dot on={!!feed.status} />
-                  {feed.status
-                    ? feed.status.mode === 'hardware'
-                      ? 'Local bridge'
-                      : 'Simulation'
-                    : 'Offline'}
+                  {feed.status ? 'Local bridge' : 'Offline'}
                 </>
               )}
-              {!local && <ChevronDown />}
+              <ChevronDown />
+            </button>
+          ) : (
+            <button className="source" onClick={() => go('Diagnostics')}>
+              <Radio /> View status
             </button>
           )}
           <button
             className="icon guide"
-            disabled={locked}
             title="Operator guide"
             aria-label="Operator guide"
             onClick={() => open('guide')}
@@ -204,75 +223,144 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           </button>
         </div>
       </header>
+      {away && (
+        <div className="operator-strip">
+          <button className="bare" onClick={() => go(here)}>
+            <Dot on={multi ? !!row : !!feed.status} />
+            {multi ? 'Multi-rig' : studio ? 'Studio' : 'Test session'} ·{' '}
+            {!(multi ? row : feed.status)
+              ? 'Signal unavailable · check rig'
+              : armed
+                ? 'Armed'
+                : 'Controls off'}{' '}
+            · Return to {here}
+          </button>
+          <span>{multi ? row?.message : feed.status?.reason}</span>
+        </div>
+      )}
       {broken && (
         <Notice tone="bad">
-          Could not read saved rigs. Your file is preserved. Ask your technician to check the saved rig
-          files in the PTZ Thief data folder. Saving is disabled.
+          Could not read saved rigs. Your file is preserved. Ask your technician to check the saved rig files
+          in the PTZ Thief data folder. Saving is disabled.
         </Notice>
       )}
       {error && (!local || studio) && <Notice tone="bad">{error}</Notice>}
-      {!studio && feed.lostArmed && (
+      {!locked && feed.lostArmed && (
         <Notice tone="bad">
           Bridge signal lost while armed. Release the controls and check the rig in person. Stop from the
           bridge.
         </Notice>
       )}
-      {!studio && feed.status?.armed && page !== 'Monitor' && (
+      {!locked && source !== 'demo' && feed.status?.armed && (
         <Notice tone="bad">Bridge armed · Use the separate bridge controls to stop.</Notice>
       )}
-      {studio ? (
-        <Studio
-          internal={internal}
-          leave={(error) => {
-            link(false)
-            lock(false)
-            say(error || '')
-          }}
-        />
-      ) : page === 'Control' ? (
-        <Control
-          editor={{ lib, rig, commit, dirty, busy: busy || broken }}
-          issue={error}
-          clearIssue={() => say('')}
-          ready={ready && !broken}
-          attach={attach}
-          checking={checking}
-          rig={rig}
-          lock={lock}
-          feed={feed}
-          setup={() => go('Rig setup')}
-        />
-      ) : presenting ? (
-        <Presenter key={page} store={desk} view={page === 'Prompter' ? 'prompter' : 'clock'} />
-      ) : page === 'Monitor' ? (
-        <Monitor feed={feed} go={go} demo={demo} />
-      ) : page === 'Diagnostics' ? (
-        <Diagnostics feed={feed} demo={demo} />
-      ) : ready ? (
-        page === 'Rig setup' ? (
-          <Setup {...props} />
+      {(local || single) && !multi && (
+        <div hidden={!local} className="session-page">
+          {studio ? (
+            <Studio
+              internal={internal}
+              visible={local && !popup}
+              publish={publish}
+              diagnose={() => go('Diagnostics')}
+              lens={() => go('Lens marks')}
+              response={response}
+              leave={(error) => {
+                link(false)
+                lock(false)
+                say(error || '')
+              }}
+            />
+          ) : (
+            <Control
+              editor={{ lib, rig, commit, dirty, busy: busy || broken }}
+              issue={error}
+              clearIssue={() => say('')}
+              ready={ready && !broken}
+              attach={attach}
+              checking={checking}
+              rig={rig}
+              lock={lock}
+              feed={feed}
+              setup={() => go('Rig setup')}
+              publish={publish}
+            />
+          )}
+        </div>
+      )}
+      {(page === 'Multi-rig' || multi) && !single && ready && (
+        <div hidden={page !== 'Multi-rig'} className="session-page">
+          <Multi rigs={lib.rigs} lock={lockMulti} publish={publishMulti} setup={() => go('Rig setup')} />
+        </div>
+      )}
+      {((page === 'Multi-rig' && single) || (local && multi)) && (
+        <main>
+          <section className="panel exclusive">
+            <h1>{multi ? 'Multi-rig is running' : 'Single rig is running'}</h1>
+            <p>
+              Use the current session to operate the camera. Disconnect there before switching modes so only
+              one bridge controls each rig.
+            </p>
+            <button className="primary" onClick={() => go(here)}>
+              Return to {here}
+            </button>
+          </section>
+        </main>
+      )}
+      {page === 'Tool Suite' && <Suite choose={go} locked={locked} />}
+      {presenting && <Presenter key={page} store={desk} view={page === 'Prompter' ? 'prompter' : 'clock'} />}
+      {page === 'About' && <About version={version} />}
+      {page === 'Diagnostics' &&
+        (multi && row ? (
+          <DeskDetails state={row} rigs={lib.rigs} back={() => go('Multi-rig')} />
         ) : (
-          <Lens {...props} setup={() => go('Rig setup')} />
-        )
-      ) : null}
-      {studio ? null : presenting ? (
+          <Diagnostics
+            feed={feed}
+            demo={demo}
+            locked={locked}
+            rigSetup={() => go('Rig setup')}
+            lens={() => go('Lens marks')}
+            back={() => go('Control')}
+            response={
+              studio && feed.status?.sony_control
+                ? () => {
+                    editResponse((v) => v + 1)
+                    go('Control')
+                  }
+                : undefined
+            }
+          />
+        ))}
+      {ready && (page === 'Rig setup' || page === 'Lens marks') && (
+        <>
+          {locked && (
+            <Notice>
+              Viewing the active configuration. Disconnect before editing routes, profiles or lens limits.
+            </Notice>
+          )}
+          <fieldset className="settings-scope" disabled={locked}>
+            {page === 'Rig setup' ? <Setup {...props} /> : <Lens {...props} setup={() => go('Rig setup')} />}
+          </fieldset>
+        </>
+      )}
+      {presenting ? (
         <footer>
+          <button className="bare" onClick={() => go('Tool Suite')}>
+            ← Tool Suite
+          </button>
           <span>{page === 'Prompter' ? 'Space · Play or pause' : 'Space · Start or pause'}</span>
-          {page === 'Prompter' && <span>↑ ↓ Speed &nbsp; ← → Paragraph</span>}
           <span>Displays stay open across tabs</span>
         </footer>
-      ) : page === 'Control' ? (
+      ) : local && !studio && !multi ? (
         <footer>
           <span>
-            <Joystick />
-            Built-in engine
+            <Joystick /> Built-in engine
           </span>
-          <span>{locked ? 'Disconnect to change views' : 'No session'}</span>
-          <span>Monitor · Read only</span>
+          <span>{locked ? 'Session active' : 'No session'}</span>
+          <span>Escape · Stop</span>
         </footer>
-      ) : (
+      ) : !locked && ['Diagnostics', 'Rig setup', 'Lens marks'].includes(page) ? (
         <Footer feed={feed} go={() => go('Diagnostics')} />
-      )}
+      ) : null}
       {note && (
         <div className="toast" role="status">
           {note}
@@ -298,7 +386,7 @@ function App({ version, preview }: { version: string; preview: boolean }) {
         </Dialog>
       )}
       {popup === 'source' && (
-        <Dialog title="Monitor source" close={() => open(null)}>
+        <Dialog title="Diagnostics source" close={() => open(null)}>
           <button
             className="choice"
             onClick={() => {
@@ -336,10 +424,10 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           </p>
           <h3>Prompter and Clock</h3>
           <p>
-            Choose Prompter to paste or import a script. Edits reset playback. Clock offers a countdown,
-            stopwatch and local time. Each tool has an independent display window. Cues appear on both until
-            cleared. Scripts and settings stay on this computer. Closing the app closes both displays and
-            resets playback.
+            Open Tool Suite. Choose Prompter to paste or import a script. Edits reset playback. Clock offers a
+            countdown, stopwatch and local time. Each tool has an independent display window. Cues appear on
+            both until cleared. Scripts and settings stay on this computer. Closing the app closes both
+            displays and resets playback.
           </p>
           <h3>Connect your rig</h3>
           <p>
@@ -351,29 +439,29 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           <p>
             Select 01-05. When 5 is yellow, center the joystick and check clearance. Arm controls enables
             motion. Turn DIRECT RECALL off, enter a number and hold STORE. To move to a saved shot, turn
-            DIRECT RECALL on and press its number or click a thumbnail in the armed app. With controls off,
-            a click just selects a shot. Older bridges may only offer a guide.
+            DIRECT RECALL on and press its number or click a thumbnail in the armed app. With controls off, a
+            click just selects a shot. Older bridges may only offer a guide.
           </p>
           <p>
-            Stay in this window. Stop &amp; disarm or Escape stops your session. Disconnect closes the
-            built-in bridge. An external bridge stays running.
+            Use any tab while the session stays visible. Stop &amp; disarm or Escape stops your session.
+            Disconnect closes the built-in bridge. An external bridge stays running.
           </p>
-          <h3>Monitor a bridge</h3>
+          <h3>Inspect a bridge</h3>
           <p>
-            Choose Local bridge for live data from a compatible service on this computer. Monitor is
-            read-only. Use Demo for a generated example.
+            Choose Diagnostics for live data from the connected session or a compatible local service.
+            External monitoring is read-only. Use Demo for a generated example.
           </p>
           <h3>Use the built-in engine</h3>
           <p>
-            Find Rehearsal under Control → Advanced tools. The experimental hardware modes require a
-            separate handoff. Sony works directly or through the optional Companion relay. Escape and focus
-            loss disarm the built-in engine. Disconnect before leaving Control.
+            Find Rehearsal under Control → Advanced tools. The experimental hardware modes require a separate
+            handoff. Sony works directly or through the optional Companion relay. Escape and focus loss disarm
+            individual device tests. Switch tabs freely during Studio control.
           </p>
           <h3>Read the signals</h3>
           <p>
-            Commands show signed requests sampled twice a second. Short steps can fall between samples.
-            Check the raw zoom report for motor feedback and inspect the image for focus. The bridge may
-            supply raw pan and tilt counts. These are not angles.
+            Commands show signed requests sampled while connected. Short steps can fall between samples. Check
+            the raw zoom report for motor feedback and inspect the image for focus. The bridge may supply raw
+            pan and tilt counts. These are not angles.
           </p>
           <h3>Prepare a handoff</h3>
           <p>
@@ -381,8 +469,8 @@ function App({ version, preview }: { version: string; preview: boolean }) {
             the lens and routes again on the destination. Keep files private.
           </p>
           <Notice>
-            Stay with the rig and check stops in person. External bridges have their own stop controls.
-            Escape requests Stop for a session started here. Use the physical stop if delivery is uncertain.
+            Stay with the rig and check stops in person. External bridges have their own stop controls. Escape
+            requests Stop for a session started here. Use the physical stop if delivery is uncertain.
           </Notice>
           <div className="row">
             <small>PTZ Thief · {version}</small>

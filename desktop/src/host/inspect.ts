@@ -98,7 +98,7 @@ export async function inspect(root: string, key: RouteKey, plan: Plan) {
   if (!(await drivers(root)).atem) throw Error(issue(3))
   if ((await sourceFor(peer)) !== check.source) throw Error('ATEM route changed. Check again.')
   const answer = await native(root, peer, 'inspect', '6')
-  if (!/^READY 6( AF)?( AWB| CARD)?$/.test(answer)) throw Error(issue(0))
+  if (!/^READY 6( AF)?( AWB)?( CARD)?$/.test(answer)) throw Error(issue(0))
   return (
     message +
     ' · Mini Extreme ISO G2 answered. HDMI 6 focus' +

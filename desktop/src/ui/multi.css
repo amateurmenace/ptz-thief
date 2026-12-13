@@ -1,0 +1,165 @@
+.multi .pagehead {
+  position: sticky;
+  top: 72px;
+  background: var(--bg);
+  z-index: 3;
+}
+.multi-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(320px, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.multi-columns .panel {
+  padding: clamp(18px, 2vw, 30px);
+}
+.multi-columns .rig-list,
+.multi-guide,
+.multi-rows,
+.multi-presets,
+.no-rigs,
+.virtual-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.multi-guide {
+  line-height: 1.6;
+}
+.multi-guide h2,
+.no-rigs h2 {
+  font-size: 24px;
+}
+.multi-guide b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.no-rigs,
+.rig-option,
+.multi-presets,
+.virtual-inputs {
+  border-top: 1px solid var(--line);
+  padding-top: var(--gap);
+}
+.no-rigs button {
+  align-self: flex-start;
+}
+.rig-option label {
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.example-path,
+.rig-option {
+  display: grid;
+  gap: 12px;
+}
+.route-map,
+.multi-signals {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  background: #111316;
+  padding: 16px;
+  grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1.2fr) auto minmax(0, 1fr);
+}
+.route-map > div,
+.multi-signals > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.route-map b {
+  font-weight: 550;
+  font-size: 13px;
+}
+.route-map small {
+  display: block;
+  margin-top: 3px;
+}
+.route-map svg {
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.route-map > svg {
+  color: #65696f;
+}
+.multi-signals {
+  grid-template-columns: 1fr 1fr;
+  font-size: 13px;
+  margin: 16px 0 12px;
+}
+.multi-signals .dot {
+  flex-shrink: 0;
+}
+.multi .rig-row.selected {
+  border-color: var(--lime);
+}
+.multi .rig-row.selected .kicker {
+  color: var(--lime);
+}
+.rig-row h2 {
+  margin-top: 6px;
+  font-size: 22px;
+  display: block;
+}
+.rig-row > .row > div:first-child {
+  min-width: 0;
+}
+.rig-row .actions {
+  flex-shrink: 0;
+}
+.rig-stats {
+  margin-top: 10px;
+}
+.desk-message {
+  background: #202327;
+  padding: 13px 18px;
+  margin-bottom: var(--gap);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.desk-message .kicker {
+  flex-shrink: 0;
+  color: var(--lime);
+}
+.multi .live {
+  color: var(--amber);
+}
+.multi-presets select {
+  width: 74px;
+  padding: 8px;
+}
+.multi .virtual-inputs,
+.multi .multi-presets {
+  gap: 12px;
+}
+@media (max-width: 1180px) {
+  .route-map > div > svg {
+    display: none;
+  }
+  .multi-columns .panel {
+    padding: 16px;
+  }
+  .multi-columns .actions button {
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+  .multi-columns .actions {
+    gap: 6px;
+  }
+}
+@media (max-height: 820px) {
+  .multi .pagehead {
+    top: 62px;
+  }
+}

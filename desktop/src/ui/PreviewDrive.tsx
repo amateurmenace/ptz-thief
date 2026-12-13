@@ -1,4 +1,8 @@
+import { ImagePanel } from './ImagePanel.tsx'
+import { Aperture } from 'lucide-react'
+import { scenePatch } from './Scene.ts'
 import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react'
+import { FocusWheel } from './FocusWheel.tsx'
 import { Crosshair, Focus, Pipette, X } from 'lucide-react'
 import type { PreviewInput } from '../core/studio.ts'
 import type { Status } from '../core/status.ts'
@@ -59,6 +63,10 @@ export function PreviewDrive({
   live: boolean
   enabled: boolean
 }) {
+  const [panel, drawer] = useState(false)
+  useEffect(() => {
+    if (!enabled) drawer(false)
+  }, [enabled])
   const [open, show] = useState(false)
   const [confirm, whiteCard] = useState(false)
   const [note, say] = useState('')
@@ -82,7 +90,49 @@ export function PreviewDrive({
   const af = s.sony_control?.one_push_available
   const native = s.sony_control?.awb_available
   const card = !!thunderbolt && !!s.sony_control?.card_available
-  const wb = native || card
+  const manual = !!s.sony_control?.card_available
+  const wb = native || manual
+  type Mode = 'native' | 'spot' | 'scene' | 'manual'
+  const [wbMode, mode] = useState<Mode>('spot')
+  const [point, positionBox] = useState([0.5, 0.5])
+  const [kelvin, setK] = useState('4300')
+  const [method, select] = useState(() => {
+    const name = localStorage.getItem('focus-mode')
+    return name === 'slider' || name === 'steps' ? name : 'wheel'
+  })
+  const [increment, setIncrement] = useState(1)
+  function resetReading() {
+    meterId('')
+    color(undefined)
+    reject('')
+  }
+  function spot(e: PointerEvent<HTMLDivElement>) {
+    if (e.type === 'pointerdown') {
+      if (e.button !== 0 || !e.isPrimary) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } else if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+    const b = e.currentTarget.getBoundingClientRect()
+    resetReading()
+    positionBox([
+      Math.max(0.06, Math.min(0.94, (e.clientX - b.left) / b.width)),
+      Math.max(0.06, Math.min(0.94, (e.clientY - b.top) / b.height)),
+    ])
+  }
+  async function manualWB() {
+    const k = Number(kelvin)
+    if (!ready || !manual || !Number.isInteger(k) || k < 3200 || k > 5600) return
+    const id = crypto.randomUUID()
+    whiteCard(false)
+    submittedId(id)
+    say('Requesting ' + k + ' K…')
+    const r = await window.ptz
+      .previewDrive({ channel: 'kelvin', id, phase: 'start', stamp, at: Date.now(), kelvin: k, x: 0, y: 0 })
+      .catch(() => ({ error: 'Check Camera 6 white balance' }))
+    if (r.error) {
+      submittedId('')
+      say(r.error)
+    }
+  }
   const [meter, meterId] = useState('')
   const [cardColor, color] = useState<number[]>()
   const [cardError, reject] = useState('')
@@ -108,6 +158,7 @@ export function PreviewDrive({
       color(undefined)
       return
     }
+    const scene = wbMode === 'scene'
     const readings: number[][] = []
     let previous = ''
     const timer = window.setInterval(() => {
@@ -116,14 +167,28 @@ export function PreviewDrive({
       previous = img.currentSrc
       try {
         const c = document.createElement('canvas')
-        c.width = c.height = 20
+        c.width = scene ? 128 : 20
+        c.height = scene ? 72 : 20
         const ctx = c.getContext('2d', { willReadFrequently: true })!
         const w = img.naturalWidth,
           h = img.naturalHeight
-        ctx.drawImage(img, w * 0.44, h * 0.44, w * 0.12, h * 0.12, 0, 0, 20, 20)
-        const patch = cardPatch(ctx.getImageData(0, 0, 20, 20).data)
+        if (scene) ctx.drawImage(img, 0, 0, c.width, c.height)
+        else
+          ctx.drawImage(
+            img,
+            w * (point[0] - 0.06),
+            h * (point[1] - 0.06),
+            w * 0.12,
+            h * 0.12,
+            0,
+            0,
+            c.width,
+            c.height,
+          )
+        const pixels = ctx.getImageData(0, 0, c.width, c.height).data
+        const patch = scene ? scenePatch(pixels, c.width) : cardPatch(pixels)
         if (readings.some((row) => row.some((v, i) => Math.abs(v - patch[i]) > 5)))
-          throw Error('Hold the card steady and try again.')
+          throw Error('Image changed. Hold steady and try again.')
         readings.push(patch)
         if (readings.length === 3) color(patch.map((_, i) => readings.reduce((v, row) => v + row[i] / 3, 0)))
       } catch (e) {
@@ -139,7 +204,7 @@ export function PreviewDrive({
       window.clearInterval(timer)
       window.clearTimeout(timer2)
     }
-  }, [meter, ready, confirm, card])
+  }, [meter, ready, confirm, card, point, wbMode])
   async function measure() {
     if (!ready || !card) return
     const id = crypto.randomUUID()
@@ -389,54 +454,159 @@ export function PreviewDrive({
   }
   return (
     <>
-      <button
-        className="drive-toggle"
-        aria-pressed={open}
-        onClick={() => {
-          finish()
-          show(!open)
-          say('')
-        }}
-      >
-        {open ? <X /> : <Crosshair />}
-        {open ? 'Hide controls' : 'On-screen controls'}
-      </button>
+      {panel ? (
+        <ImagePanel
+          s={s}
+          stamp={stamp}
+          ready={ready}
+          inspect={enabled && live && !s.armed && !s.route_fault}
+          thunderbolt={!!thunderbolt}
+          close={() => drawer(false)}
+          balance={
+            wb
+              ? () => {
+                  drawer(false)
+                  show(true)
+                  resetReading()
+                  mode(native ? 'native' : card ? 'spot' : 'manual')
+                  whiteCard(true)
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <>
+          {!confirm && (
+            <button
+              className="drive-toggle image-toggle"
+              onClick={() => {
+                finish()
+                show(false)
+                whiteCard(false)
+                drawer(true)
+              }}
+            >
+              <Aperture />
+              Image
+            </button>
+          )}
+          <button
+            className="drive-toggle"
+            aria-pressed={open}
+            onClick={() => {
+              finish()
+              show(!open)
+              say('')
+            }}
+          >
+            {open ? <X /> : <Crosshair />}
+            {open ? 'Hide controls' : 'On-screen controls'}
+          </button>
+        </>
+      )}
       {open && (
         <div ref={box} className="drive-glass">
-          {confirm && <div className="card-target" aria-hidden="true" />}
-          <div className="drive-pad" role="group" aria-label="Drag to pan and tilt" {...handlers('pan_tilt')}>
-            {dial?.channel === 'pan_tilt' && (
-              <div className="drive-ring" style={{ left: dial.origin[0], top: dial.origin[1] }}>
-                <i
-                  style={{
-                    transform: 'translate(' + dial.x * 32 + 'px,' + -dial.y * 32 + 'px)',
-                  }}
-                />
-              </div>
-            )}
-          </div>
-          <div className="drive-dock">
+          {confirm && wbMode === 'spot' && (
+            <div
+              className="pick-spot"
+              aria-label="White balance sample"
+              onPointerDown={spot}
+              onPointerMove={spot}
+            >
+              <div
+                className="card-target"
+                style={{ left: point[0] * 100 + '%', top: point[1] * 100 + '%' }}
+              />
+            </div>
+          )}
+          {!confirm && (
+            <div
+              className="drive-pad"
+              role="group"
+              aria-label="Drag to pan and tilt"
+              {...handlers('pan_tilt')}
+            >
+              {dial?.channel === 'pan_tilt' && (
+                <div className="drive-ring" style={{ left: dial.origin[0], top: dial.origin[1] }}>
+                  <i
+                    style={{
+                      transform: 'translate(' + dial.x * 32 + 'px,' + -dial.y * 32 + 'px)',
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+          <div
+            className={
+              confirm
+                ? 'drive-dock balancing' + (point[1] > 0.66 && wbMode === 'spot' ? ' above' : '')
+                : 'drive-dock'
+            }
+          >
             {confirm ? (
               <div className="drive-wb">
-                <span>
-                  {native
-                    ? 'Center a white card under the scene lighting. Set Camera 6 white balance once?'
-                    : proposal && pair
-                      ? 'Estimate · ' +
-                        pair[1] +
-                        ' K / tint ' +
-                        pair[2] +
-                        ' → ' +
-                        proposal[0] +
-                        ' K / tint ' +
-                        proposal[1]
-                      : cardError ||
-                        (meter
-                          ? 'Measuring three frames…'
-                          : 'Fill the center box with a neutral card under the scene lighting.')}
-                </span>
+                <select
+                  aria-label="White balance method"
+                  value={wbMode}
+                  onChange={(e) => {
+                    mode(e.target.value as Mode)
+                    resetReading()
+                  }}
+                >
+                  {native && <option value="native">Camera auto</option>}
+                  {card && (
+                    <>
+                      <option value="spot">Spot</option>
+                      <option value="scene">Full scene</option>
+                    </>
+                  )}
+                  {manual && <option value="manual">Manual K</option>}
+                </select>
+                {wbMode === 'manual' ? (
+                  <label>
+                    <input
+                      aria-label="Color temperature"
+                      type="number"
+                      step="1"
+                      min="3200"
+                      max="5600"
+                      value={kelvin}
+                      onChange={(e) => setK(e.target.value)}
+                    />{' '}
+                    K <small>3200–5600 · keep tint</small>
+                  </label>
+                ) : (
+                  <span role="status">
+                    {wbMode === 'native'
+                      ? 'Camera auto · Center a neutral card on Camera 6.'
+                      : proposal && pair
+                        ? 'Estimate · ' +
+                          pair[1] +
+                          ' K / ' +
+                          pair[2] +
+                          ' → ' +
+                          proposal[0] +
+                          ' K / ' +
+                          proposal[1]
+                        : cardError ||
+                          (meter
+                            ? 'Measuring three frames…'
+                            : wbMode === 'scene'
+                              ? 'Estimate from the whole image. Strong colors can mislead.'
+                              : 'Click or drag the box onto an evenly lit white or gray area.')}
+                  </span>
+                )}
                 <button onClick={() => whiteCard(false)}>Cancel</button>
-                {native ? (
+                {wbMode === 'manual' ? (
+                  <button
+                    className="primary"
+                    disabled={!Number.isInteger(+kelvin) || +kelvin < 3200 || +kelvin > 5600}
+                    onClick={() => void manualWB()}
+                  >
+                    Apply K
+                  </button>
+                ) : wbMode === 'native' ? (
                   <button className="primary" onClick={() => void trigger('awb')}>
                     Set WB
                   </button>
@@ -453,10 +623,78 @@ export function PreviewDrive({
             ) : (
               <>
                 <span role="status" className="drive-guide">
-                  {!ready ? unavailable : note || 'Drag the picture to pan and tilt · Release to stop'}
+                  {!ready
+                    ? unavailable
+                    : note || (
+                        <>
+                          <strong>Click &amp; drag the picture</strong> to pan and tilt · Release to stop
+                        </>
+                      )}
                 </span>
                 {slider('zoom', 'W', 'T')}
-                {slider('focus', 'Near', 'Far')}
+                {method === 'wheel' ? (
+                  <FocusWheel
+                    enabled={ready && s.channels.focus.available}
+                    busy={() => !!ref.current}
+                    report={say}
+                    stamp={stamp}
+                  />
+                ) : method === 'slider' ? (
+                  slider('focus', 'Near', 'Far')
+                ) : (
+                  <div className="focus-steps">
+                    <select
+                      aria-label="Focus step size"
+                      value={increment}
+                      onChange={(e) => setIncrement(Number(e.target.value))}
+                    >
+                      <option value={1}>Fine</option>
+                      <option value={4}>Medium</option>
+                      <option value={16}>Coarse</option>
+                    </select>
+                    <div>
+                      {[-1, 1].map((dir) => (
+                        <button
+                          key={dir}
+                          disabled={!ready || !s.channels.focus.available}
+                          onClick={() => {
+                            if (!ready || ref.current) return
+                            void window.ptz
+                              .previewDrive({
+                                channel: 'focus_step',
+                                x: (dir * increment) / 32,
+                                y: 0,
+                                phase: 'start',
+                                at: Date.now(),
+                                stamp,
+                                id: crypto.randomUUID(),
+                              })
+                              .then((r) => say(r.error || ''))
+                              .catch(() => say('Check focus on Camera 6'))
+                          }}
+                        >
+                          {dir === -1 ? 'Near' : 'Far'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <select
+                  className="focus-choose"
+                  aria-label="Focus method"
+                  title="Choose how to pull focus"
+                  value={method}
+                  onChange={(e) => {
+                    finish()
+                    say('')
+                    select(e.target.value)
+                    localStorage.setItem('focus-mode', e.target.value)
+                  }}
+                >
+                  <option value="wheel">Wheel</option>
+                  <option value="slider">Slider</option>
+                  <option value="steps">Steps</option>
+                </select>
                 <button
                   disabled={!ready || !af}
                   aria-label="One-push autofocus"
@@ -471,14 +709,15 @@ export function PreviewDrive({
                   aria-label="Auto white balance"
                   title={
                     wb
-                      ? 'Set white balance with a white card'
+                      ? 'White balance and color temperature'
                       : s.sony_control?.card_available
                         ? 'Use ATEM Thunderbolt for white-card measurement'
                         : 'Auto white balance unavailable on HDMI 6'
                   }
                   onClick={() => {
                     finish()
-                    reject('')
+                    resetReading()
+                    mode(native ? 'native' : card ? 'spot' : 'manual')
                     whiteCard(true)
                   }}
                 >

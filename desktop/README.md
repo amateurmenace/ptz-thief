@@ -1,6 +1,6 @@
 # PTZ Thief desktop
 
-The 0.8.0 preview adds synchronized preset travel, preview drag, zoom and focus sliders and capability-checked camera triggers. See the [operator recovery steps](docs/BRIDGE.md#if-something-is-missing).
+The 0.9.0 engineering preview brings [Multi-rig](docs/MULTI-RIG.md), the Tool Suite, live Diagnostics, selectable focus tools and [image controls](docs/BRIDGE.md#image-panel) into one app.
 
 [Installation](docs/INSTALL.md) · [Sony and ATEM setup](docs/CONTROLLER-ATEM.md) · [Studio](docs/BRIDGE.md) · [Companion](docs/COMPANION.md) · [Engine](docs/ENGINE.md) · [Build and test](docs/RELEASING.md)
 

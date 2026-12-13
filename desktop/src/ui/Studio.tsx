@@ -13,7 +13,9 @@ import {
   Focus,
   SlidersHorizontal,
 } from 'lucide-react'
-import { Commands } from './Monitor.tsx'
+import type { Frame } from './feed.ts'
+import { BridgeHealth } from './Workspace.tsx'
+import { Commands, Meters } from './Telemetry.tsx'
 import { Webcam, WebcamStill } from './Preview.tsx'
 import { report, sample, type Sample, type Status } from '../core/status.ts'
 import {
@@ -963,7 +965,23 @@ function hint(s: Status, owned: boolean) {
   return s.reason || 'Use the Sony controls. Stop before changing cameras.'
 }
 type Approval = { c: Command; stamp: string; text: string; title: string }
-export function Studio({ leave, internal = false }: { internal?: boolean; leave: (error?: string) => void }) {
+export function Studio({
+  leave,
+  internal = false,
+  visible,
+  publish,
+  diagnose,
+  lens,
+  response,
+}: {
+  internal?: boolean
+  leave: (error?: string) => void
+  visible: boolean
+  publish: (v: Frame) => void
+  diagnose: () => void
+  lens: () => void
+  response: number
+}) {
   const [smooth, glide] = useState(true)
   const [webcam, source] = useState(() => internal && localStorage.getItem('ptz-source') === 'webcam')
   const auto = useRef(false)
@@ -981,6 +999,27 @@ export function Studio({ leave, internal = false }: { internal?: boolean; leave:
   const s = frame?.sample && 'status' in frame.sample ? frame.sample.status : undefined
   const owned = frame?.owned ?? false
   const stamp = frame?.stamp || ''
+  useEffect(() => {
+    const snap = frame?.sample
+    publish({
+      source: 'bridge',
+      status: s ?? null,
+      history,
+      at: snap && 'at' in snap ? snap.at : 0,
+      ms: snap && 'ms' in snap ? snap.ms : null,
+      error: snap && 'error' in snap ? snap.error : null,
+      lostArmed: !!frame?.warning && !s,
+    })
+  }, [frame, s, history, publish])
+  useEffect(() => {
+    if (!visible) review(undefined)
+  }, [visible])
+  useEffect(() => {
+    if (response) {
+      pick('Response')
+      page.current?.closest('.studio-panel')?.scrollIntoView({ block: 'center' })
+    }
+  }, [response])
   const pulse = useRef(() => {})
   const page = useRef<HTMLDivElement>(null)
   function interrupt(scope?: 'tab') {
@@ -1144,7 +1183,7 @@ export function Studio({ leave, internal = false }: { internal?: boolean; leave:
       thunderbolt={!webcam}
       stamp={stamp}
       live={webcam ? webLive : live && !!p?.ready && !p.closed}
-      enabled={owned && !locked && !approval && !ending}
+      enabled={visible && (owned || !s.armed) && !locked && !approval && !ending}
     />
   )
   const recovering = s?.raveneye_recovery
@@ -1234,7 +1273,7 @@ export function Studio({ leave, internal = false }: { internal?: boolean; leave:
       {!valid || !props ? (
         <section className="studio-off panel">
           <Radio />
-          <h2>{s ? 'Monitor available' : frame ? 'Bridge unavailable' : waiting}</h2>
+          <h2>{s ? 'Status only' : frame ? 'Bridge unavailable' : waiting}</h2>
           <p>
             {s
               ? blocked(s)
@@ -1244,13 +1283,14 @@ export function Studio({ leave, internal = false }: { internal?: boolean; leave:
                   ? 'Waiting for the built-in engine. If the connection was lost, check that movement stopped, disconnect and review Setup check.'
                   : 'Waiting for a compatible Sony performance bridge on this computer. Keep the existing bridge running. Verify the camera in person if the signal was lost.'}
           </p>
-          <p>Disconnect to use Monitor or Rehearsal. No camera control or capture service starts here.</p>
+          <p>Open Diagnostics for details. Disconnect before starting Rehearsal.</p>
         </section>
       ) : (
         <>
           {!s.armed && s.reason && !['Startup', 'Disarmed', 'Operator stop'].includes(s.reason) && (
             <div className="off-reason">Controls off · {s.reason}</div>
           )}
+          <BridgeHealth status={s} picture={webcam ? webLive : live} open={diagnose} />
           <div className="studio-grid">
             <div className="studio-left">
               <div className="viewer panel">
@@ -1393,8 +1433,9 @@ export function Studio({ leave, internal = false }: { internal?: boolean; leave:
               </section>
             </div>
             <aside className="studio-side">
-              <Connections s={s} picture={webcam ? webLive : live} webcam={webcam} />
               <Commands s={s} history={history} />
+              <Connections s={s} picture={webcam ? webLive : live} webcam={webcam} />
+              <Meters s={s} lens={lens} />
               <Feedback s={s} />
             </aside>
           </div>

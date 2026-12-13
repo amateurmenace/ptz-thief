@@ -29,6 +29,7 @@ class Studio(Session):
 
     def __init__(self, data):
         super().__init__(dict(data, mode="joystick"))
+        self.connected_at = time.monotonic()
         cfg = self.cfg
         cfg["paired_udp"] = True
         if (
@@ -214,6 +215,7 @@ class Studio(Session):
         s.pop("desktop")
         images = versions(self.c.presets)
         s.update(
+            bridge_uptime_s=int(time.monotonic() - self.connected_at),
             snapshot_versions=images,
             shot_keys={
                 key: path_for(self.c.presets, int(key)).stem for key in self.c.presets.shots
@@ -272,19 +274,9 @@ class Studio(Session):
         if path == "/status":
             # Only a healthy attended Studio session renews the arm window.
             # Never extend a jog, a verification run or a controller lease.
-            now = c.clock()
-            if (
-                c.armed
-                and not c.testing
-                and self.transport.ready
-                and not self.failed.is_set()
-                and self.rx.tally is True
-                and c.sony_seen is not None
-                and now - c.sony_seen <= 2
-                and c.expires is not None
-                and now < c.expires
-            ):
-                c.expires = now + SESSION_SECONDS
+            if (not self.failed.is_set() and not self.recovery and self.reopen_at is None
+                    and self.link.tx_gap_until is None):
+                c.maintain_session(self.rx.tally is True)
             if c.testing and c.run.kind == "direct":
                 c.run.keepalive(c, c.run.key)
             return self.status()

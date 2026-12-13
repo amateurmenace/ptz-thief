@@ -6,9 +6,23 @@ The bridge ships inside PTZ Thief. Use one session at a time. Keep the rig off a
 
 1. Use the built-in bridge with Sony 01-05 selected and a live picture from ATEM Thunderbolt or your selected webcam. Check that the preview actually shows this camera. Click **On-screen controls** at the top of the picture. Confirm clearance and arm once. Leave the Sony controls centered.
 2. Hold the picture and drag from your starting point. Drag up and right for a diagonal move. Distance sets speed. Return to the starting point or release to stop. To use a keyboard, tab to the drag area and hold an arrow key.
-3. Hold the **Zoom** slider toward W or T. Hold **Focus** toward Near or Far. The sliders return to center on release and show speed. They cannot measure distance. Release and wait for the motor to settle before reversing zoom.
-4. **AF** requests one autofocus operation. For **WB**, center a neutral white or gray card lit by the scene. A camera with native auto white balance offers **Set WB**. When HDMI 6 exposes temperature and tint only, use ATEM Thunderbolt on macOS. Cover the center box, choose **Measure**, review the proposed change, then choose **Apply WB** or **Cancel**. Metering only reads the image and current settings. Applying changes the camera color. Check the picture after either request.
+3. Hold **Zoom** toward W or T. Release to stop. Choose **Wheel** to drag across the focus scale. Use Shift or the arrow buttons for fine changes. Choose **Steps** for Fine, Medium or Coarse taps toward Near or Far, or **Slider** for a continuous speed control. The focus graph shows requested changes. It cannot measure distance.
+4. **AF** asks for one focus adjustment. Click **WB** to choose a white balance method. See the image panel below.
 5. The preview accepts one gesture at a time. A Sony movement takes over and ends the gesture. Leaving the window ends a preview gesture. **Stop & disarm** stops all controls. Check the actual stop at the rig.
+
+## Image panel
+
+Click **Image** on the Studio picture to inspect HDMI 6 with controls off. With the rig off air, the route clear and Sony camera 5 selected, arm controls to edit. The panel uses the built-in bridge. Click a row, edit its number or slider, then click **Apply**. Changes affect the camera immediately. Use Refresh for a fresh ATEM reading, especially after another operator changes the picture.
+
+- **Exposure** shows the available iris opening, shutter and sensor gain. Iris is a normalized control. Shutter duration uses microseconds and includes common shutter buttons. When the ATEM reports only dB, use **ISO via gain**, enter the ISO actually shown on the Pocket and set a reference. Enter a target ISO and review the proposed gain. The estimate uses about 6 dB per doubling. Check the camera, particularly when crossing its native ISO ranges. The reference lasts until the panel closes.
+- **Auto exposure · once** measures three frames of a verified Thunderbolt picture. It favors the center of the image, considers highlights and offers one bounded iris change for review. Check exposure again after applying. Low contrast, changing light or a missing iris can prevent a suggestion. A camera auto mode appears only when the switcher exposes it.
+- **Color** includes temperature, tint, saturation, hue, contrast, pivot, luma mix and sharpening where supported. **Grade** adjusts red, green, blue and luma individually for lift, gamma, gain and offset.
+- **White balance tools → Spot** lets you click or drag the box onto an evenly lit neutral area. **Full scene** looks for consistent neutral midtones across the picture without a card. Click **Measure** to see a proposal. Strongly colored or mixed lighting can bias the estimate. Both modes need three fresh ATEM Thunderbolt frames on Mac. **Apply WB** sends the proposed temperature and tint. The proposal expires after ten seconds.
+- **Manual K** sets 3200–5600 K while keeping tint. **Camera auto** appears only for an advertised camera trigger and delegates the measurement to the camera. Moving the box changes the app sample only.
+
+### Staying connected
+
+Use the health bar above the picture to open Diagnostics and inspect the session, device routes and timing. Click Control to return. Switching tabs during manual Studio operation preserves the bridge and leaves a visible stop button. Release a preview gesture before moving to another page. Check **Tool Suite** for Prompter and Clock. Keep the window visible and responsive. Locking the computer, losing the route or a sustained device outage can disarm controls. Stop and verify the rig before reconnecting. A reconnect never resumes a move.
 
 ## Connect and check
 
@@ -16,7 +30,7 @@ The bridge ships inside PTZ Thief. Use one session at a time. Keep the rig off a
 2. Close Ronin at handoff. Choose **Control → Connect**. The app checks the local service, joins a matching bridge or starts its own with controls off. A busy or incompatible port blocks startup. An existing operator keeps control.
 3. In **Connections**, check Sony, the relay or direct port, RavenEye, zoom, ATEM focus and picture separately. Select group 1, camera 5 and confirm yellow. The Sony signal disclosure shows route details, elapsed time, idle power polls and rejected inquiries. A reply sent locally cannot establish which lamp lit on the controller.
 4. On Mac the built-in bridge tries **ATEM Thunderbolt** automatically. Confirm the ATEM output shows Camera 6. Otherwise select **Webcam / ATEM USB** above the picture, then your video device. Allow camera access when prompted. The app remembers this choice. Verify the actual picture yourself. Webcam images cannot qualify a camera route or visual check.
-5. Connecting never arms. **Stop & disarm** affects the connected rig. **Disconnect** shuts down the built-in engine and leaves a separately managed bridge running. For status alone choose **Monitor**.
+5. Connecting never arms. **Stop & disarm** affects the connected rig. **Disconnect** shuts down the built-in engine and leaves a separately managed bridge running. For status alone choose **Diagnostics**.
 
 ## Supervised control
 

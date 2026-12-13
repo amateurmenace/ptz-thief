@@ -51,8 +51,9 @@ const shot = async (name) => {
       const nav = document.querySelector('header.top nav').getBoundingClientRect()
       return (
         img.src.endsWith('/ptz-thief.svg') &&
-        rect.width === 152 &&
-        Math.abs(rect.height - 35) < 1 &&
+        rect.width >= 100 &&
+        rect.width <= 153 &&
+        Math.abs(rect.height - (35 * rect.width) / 152) < 1 &&
         rect.right <= nav.left
       )
     }),
@@ -143,7 +144,7 @@ try {
   await button('Start rehearsal').click()
   await text('Disarmed').first().waitFor()
   assert(await button('Pan left').isDisabled())
-  assert(await button('Rig setup').isDisabled())
+  assert(await button('Rig setup').isEnabled())
   await button('Arm rehearsal').click()
   await button('Pan right').click()
   await text('Jog expired').first().waitFor()
@@ -161,7 +162,7 @@ try {
     await page.locator('.advanced-tools summary').click()
   await button('Start rehearsal').waitFor()
   assert.equal(hits.length, 0)
-  await nav('Monitor')
+  await nav('Diagnostics')
   await text('No bridge on this computer').waitFor()
   await shot('offline')
   await text('Sony input').waitFor()
@@ -172,7 +173,15 @@ try {
   await page.waitForTimeout(1200)
   const n = hits.length
   await shot('monitor')
+  await nav('About')
+  assert.deepEqual(await page.locator('.about a').evaluateAll((rows) => rows.map((a) => a.href)), [
+    'https://weirdmachine.org/',
+    'https://brooklineinteractive.org/',
+    'https://communityai.studio/',
+  ])
+  await shot('about')
   await nav('Diagnostics')
+  await page.locator('.telemetry').waitFor()
   await shot('diagnostics')
   assert.equal(hits.length, n)
   await button('Demo').click()
@@ -181,8 +190,8 @@ try {
   await once(server, 'listening')
   state = 'normal'
   await text('Route verified').first().waitFor()
-  await nav('Monitor')
-  await text('Disarmed').waitFor()
+  await nav('Diagnostics')
+  await page.locator('.signal-title').getByText('Disarmed').waitFor()
   await shot('fixture')
   const footer = page.locator('footer')
   await footer.getByText('Companion', { exact: true }).waitFor()
@@ -204,7 +213,7 @@ try {
   status.channels.focus.reason = 'Focus adapter unavailable'
   status.active.zoom = { command: [-0.5] }
   status.channels.zoom.available = false
-  await text('Armed').waitFor()
+  await page.locator('.signal-title').getByText('Armed').waitFor()
   await text('Disabled').waitFor()
   await text('Wide').waitFor()
   await shot('armed')
@@ -217,7 +226,7 @@ try {
   status.active = {}
   status.channels.zoom.available = true
   status.channels.focus = { target: 'atem', available: true }
-  await text('Disarmed').waitFor()
+  await page.locator('.signal-title').getByText('Disarmed').waitFor()
   await nav('Rig setup')
   await button('Save profile').click()
   await page.locator('[aria-invalid="true"]').first().waitFor()
@@ -265,7 +274,7 @@ try {
   await button('Save profile').click()
   await page.getByText(/different rig name/).waitFor()
   await field('site').fill('Studio C')
-  await nav('Monitor')
+  await nav('Diagnostics')
   await button('Keep editing').click()
   await button('Save profile').click()
   await text('Saved').waitFor()
@@ -275,7 +284,7 @@ try {
   await text('Profile deleted.').waitFor()
   assert.equal(await field('site').inputValue(), 'Studio B')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(960, 700))
-  await nav('Monitor')
+  await nav('Diagnostics')
   await shot('compact')
   await nav('Control')
   if (!(await page.locator('.advanced-tools[open]').count()))
@@ -337,7 +346,7 @@ try {
   if (!(await page.locator('.advanced-tools[open]').count()))
     await page.locator('.advanced-tools summary').click()
   await button('Start rehearsal').waitFor()
-  await nav('Monitor')
+  await nav('Diagnostics')
   await button('Operator guide').click()
   await shot('guide')
   await button('Close').click()

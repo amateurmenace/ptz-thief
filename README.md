@@ -8,7 +8,7 @@ A desktop control room for a Sony RM-IP500, DJI RS 3 Pro with RavenEye and a Bla
 
 ## First run
 
-The 0.8.0 source preview adds automatic bridge selection, connection checks, live graphs, webcam preview, supervised position recall, **Control → Guided setup**, a Mac Local Network permission check, read-only HDMI 6 support checks and **Download & install** for missing Blackmagic components and a **Sony controller & ATEM setup** checklist. The linked 0.6.0 release offers manual download links. Review official installer prompts before making any system changes.
+The 0.9.0 source preview adds the [Multi-rig desk](desktop/docs/MULTI-RIG.md), three focus controls and a camera image panel with one-shot Thunderbolt metering. Start with the [Studio guide](desktop/docs/BRIDGE.md). The public download may be an earlier version.
 
 Open **Control → Setup check** to see which components the computer has. **Rehearsal** and **Recall lab** work offline. For a commissioned rig, save the routes and measured lens marks, then choose **Connect**. It connects disarmed. There is no separate Python or server installation.
 

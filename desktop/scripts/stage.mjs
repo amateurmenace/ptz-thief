@@ -168,7 +168,14 @@ for (const [key, [suffix, path]] of Object.entries(packages)) {
 }
 await add('THIRD-PARTY-NOTICES.txt', Buffer.from(notices))
 await add(moduleFile, companion)
-for (const doc of ['INSTALL.md', 'RELEASE-NOTES.md', 'COMPANION.md', 'BRIDGE.md', 'CONTROLLER-ATEM.md']) {
+for (const doc of [
+  'INSTALL.md',
+  'RELEASE-NOTES.md',
+  'COMPANION.md',
+  'BRIDGE.md',
+  'MULTI-RIG.md',
+  'CONTROLLER-ATEM.md',
+]) {
   const buf = await plain(join('docs', doc))
   check(doc, buf)
   await add(doc, buf)
@@ -278,7 +285,23 @@ if (target === 'all') {
     'src/ui/feed.ts',
     'src/ui/Diagnostics.tsx',
     'src/ui/Lens.tsx',
-    'src/ui/Monitor.tsx',
+    'src/ui/Telemetry.tsx',
+    'src/ui/FocusWheel.tsx',
+    'src/ui/ImagePanel.tsx',
+    'src/ui/Scene.ts',
+    'src/ui/Workspace.tsx',
+    'src/ui/workspace.css',
+    'src/ui/Multi.tsx',
+    'src/ui/multi.css',
+    'src/core/multi.ts',
+    'src/host/multi.ts',
+    'test/desk.py',
+    'test/peers.py',
+    'test/multi.test.ts',
+    'test/multi-ui.mjs',
+    'native/image.hpp',
+    'docs/MULTI-RIG.md',
+    'docs/multi-rig.png',
     'src/ui/Setup.tsx',
     'scripts/build.mjs',
     'scripts/stage.mjs',

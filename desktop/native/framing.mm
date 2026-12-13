@@ -190,9 +190,9 @@ static int run(int fd) {
     // Volatile shot book. Saving and matching are distinct operations.
     std::vector<Sample> shots(101);
     char operation=0;
-    auto start=clockNow();
+    // The authenticated local socket, capture state and verified Camera 6 route own this lifetime.
     dprintf(fd,"READY\n");
-    while(clockNow()-start<1200 && session.running && device.connected && route.valid()){
+    while(session.running && device.connected && route.valid()){
         @autoreleasepool {
             char request;
             ssize_t n=recv(fd,&request,1,MSG_DONTWAIT);

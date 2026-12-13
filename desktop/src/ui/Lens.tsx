@@ -3,23 +3,13 @@ import { Aperture, ArrowRight, Save, ScanLine } from 'lucide-react'
 import { marksSchema, saveRig, type Marks } from '../core/profile.ts'
 import { differences, report } from '../core/status.ts'
 import { Data, Dialog, Notice } from './common.tsx'
-import { Ruler, bridgeMarks } from './Monitor.tsx'
+import { Ruler, bridgeMarks } from './Telemetry.tsx'
 import type { EditorProps } from './Setup.tsx'
 
 const blank = () => ({ start: '', end: '', wide: '', tele: '' })
 const strings = (m: Marks | null) =>
-  m
-    ? { start: String(m.start), end: String(m.end), wide: String(m.wide), tele: String(m.tele) }
-    : blank()
-export function Lens({
-  lib,
-  rig,
-  dirty,
-  commit,
-  busy,
-  feed,
-  setup,
-}: EditorProps & { setup: () => void }) {
+  m ? { start: String(m.start), end: String(m.end), wide: String(m.wide), tele: String(m.tele) } : blank()
+export function Lens({ lib, rig, dirty, commit, busy, feed, setup }: EditorProps & { setup: () => void }) {
   const original = strings(rig?.marks ?? null)
   const [form, set] = useState(original),
     [clear, ask] = useState(false)
@@ -27,8 +17,7 @@ export function Lens({
   const changed = JSON.stringify(original) !== JSON.stringify(form)
   useEffect(() => dirty(changed), [changed, dirty])
   const s = feed.status,
-    linked =
-      s && feed.source === 'bridge' && rig && !differences(rig.plan, s).length && s.mode === 'hardware'
+    linked = s && feed.source === 'bridge' && rig && !differences(rig.plan, s).length && s.mode === 'hardware'
   const { reading, canMark, stable } = report(s)
   const measured = !!(linked && s?.zoom_profile.confirmed_at && s.zoom_profile.mount_range)
   const bridgeRev = measured ? s!.zoom_profile.confirmed_at! : null
@@ -104,8 +93,7 @@ export function Lens({
             <section className="panel form-section">
               <h2>Choose a rig first</h2>
               <p>
-                Save a profile with the mounted lens in Rig setup to record working marks on this
-                computer.
+                Save a profile with the mounted lens in Rig setup to record working marks on this computer.
               </p>
               <button className="primary" onClick={setup}>
                 Set up a rig
@@ -154,8 +142,7 @@ export function Lens({
               </div>
               {stale ? (
                 <Notice tone="bad">
-                  The bridge lens revision changed or went offline. Discard edits or copy fresh
-                  measurements.
+                  The bridge lens revision changed or went offline. Discard edits or copy fresh measurements.
                 </Notice>
               ) : !parse.success && changed ? (
                 <Notice tone="bad">
@@ -198,10 +185,7 @@ export function Lens({
               <>
                 <Data
                   items={[
-                    [
-                      s.zoom_profile.lens,
-                      stable ? 'Stable' : reading == null ? 'No report' : 'Settling',
-                    ],
+                    [s.zoom_profile.lens, stable ? 'Stable' : reading == null ? 'No report' : 'Settling'],
                     ['Raw report', reading],
                     ['Measured range', s.zoom_profile.mount_range?.join(' → ')],
                     ['Working marks', bounds ? bounds.wide + ' → ' + bounds.tele : null],
@@ -222,8 +206,7 @@ export function Lens({
             )}
           </section>
           <Notice>
-            Local marks stay with this profile. Use the separate bridge controls to change external
-            limits.
+            Local marks stay with this profile. Use the separate bridge controls to change external limits.
           </Notice>
         </aside>
       </div>

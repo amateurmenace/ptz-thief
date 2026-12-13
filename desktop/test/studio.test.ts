@@ -464,30 +464,70 @@ test('preview control is local, armed and current. Blur releases only the captur
   const calls: any[] = []
   let active = true
   const fake = {
-    async poll(){return {status: s,at:Date.now(),ms:1}},
-    async send(path:string,body:any){
-      if(path==='/sony/start') {s.armed=true; assert.equal(body.smooth,true)}
-      if(path==='/stop') s.armed=false
-      if(path==='/preview')calls.push(body)
-      return Buffer.from(JSON.stringify({armed:s.armed,accepted:true}))
+    async poll() {
+      return { status: s, at: Date.now(), ms: 1 }
     },
-    async close(){}
+    async send(path: string, body: any) {
+      if (path === '/sony/start') {
+        s.armed = true
+        assert.equal(body.smooth, true)
+      }
+      if (path === '/stop') s.armed = false
+      if (path === '/preview') calls.push(body)
+      return Buffer.from(JSON.stringify({ armed: s.armed, accepted: true }))
+    },
+    async close() {},
   }
-  const link = new Studio(8765,()=>active, fake as any,()=>true)
-  t.after(async()=>{await link.close()})
-  const send=(stamp:string,phase='start',age=0)=>link.previewDrive({channel:'pan_tilt',x:0.4,y:0.3,
-    stamp,phase,id:'0cbeea57-8d75-42f0-ae30-6a59913217da',at:Date.now()-age})
-  const first=await link.status()
+  const link = new Studio(
+    8765,
+    () => active,
+    fake as any,
+    () => true,
+  )
+  t.after(async () => {
+    await link.close()
+  })
+  const send = (stamp: string, phase = 'start', age = 0) =>
+    link.previewDrive({
+      channel: 'pan_tilt',
+      x: 0.4,
+      y: 0.3,
+      stamp,
+      phase,
+      id: '0cbeea57-8d75-42f0-ae30-6a59913217da',
+      at: Date.now() - age,
+    })
+  const first = await link.status()
   assert((await send(first.stamp)).error)
-  assert.deepEqual(await link.act({stamp:first.stamp,at:Date.now(),command:{kind:'arm',smooth:true}}),{})
-  const {stamp}=await link.status()
-  assert((await send(stamp,'start',360)).error)
+  const inspect = (channel: string) =>
+    link.previewDrive({
+      channel,
+      x: 0,
+      y: 0,
+      stamp: first.stamp,
+      phase: 'start',
+      id: '0cbeea57-8d75-42f0-ae30-6a59913217da',
+      at: Date.now(),
+    })
+  assert((await inspect('image_set')).error)
+  await link.beat()
+  assert.deepEqual(await inspect('image_read'), {})
+  assert.equal(calls.pop().channel, 'image_read')
+  assert.deepEqual(
+    await link.act({ stamp: first.stamp, at: Date.now(), command: { kind: 'arm', smooth: true } }),
+    {},
+  )
+  const { stamp } = await link.status()
+  assert((await send(stamp, 'start', 360)).error)
   assert((await send('old')).error)
-  assert.deepEqual(await send(stamp),{})
-  assert.deepEqual(await send(stamp,'hold'),{})
-  active=false
+  assert.deepEqual(await send(stamp), {})
+  assert.deepEqual(await send(stamp, 'hold'), {})
+  active = false
   await link.blur()
-  assert.equal(s.armed,true)
-  assert((await send(stamp,'hold')).error)
-  assert.deepEqual(calls.map(x=>x.phase),['start','hold','end'])
+  assert.equal(s.armed, true)
+  assert((await send(stamp, 'hold')).error)
+  assert.deepEqual(
+    calls.map((x) => x.phase),
+    ['start', 'hold', 'end'],
+  )
 })

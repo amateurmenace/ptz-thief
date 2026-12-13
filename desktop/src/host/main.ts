@@ -1,5 +1,8 @@
 import { inspect, macAccess } from './inspect.ts'
 import { emptyPlan, ipv4, routes, routeKeys, type RouteKey } from '../core/profile.ts'
+import { deskStart, deskRequest, checkDesk, examples } from '../core/multi.ts'
+import { DeskPipe, configuration } from './multi.ts'
+import { slot } from '../core/profile.ts'
 import { registration, type Relay } from './relay.ts'
 import { copyFile, constants, writeFile } from 'node:fs/promises'
 import type { Display } from '../core/presenter.ts'
@@ -30,6 +33,18 @@ const runtime = app.isPackaged
   : join(__dirname, '../.tmp/runtime-' + process.platform)
 let engine: Engine | undefined
 let studio: Studio | undefined
+let desk: DeskPipe | undefined
+async function disconnectDesk(current: DeskPipe) {
+  try {
+    await current.close()
+  } finally {
+    if (desk === current) desk = undefined
+  }
+}
+function stopDesk() {
+  const current = desk
+  if (current) void current.send({ action: 'stop' }).catch(() => disconnectDesk(current).catch(() => {}))
+}
 const port = testing ? Number(process.env.PTZ_TEST_PORT || 1) : 8765
 let connecting = false
 let setup: InstallStatus | null = null
@@ -45,7 +60,7 @@ function closeOutputs() {
 }
 async function showDisplay(view: Display) {
   if (view !== 'clock' && view !== 'prompter') throw Error()
-  if (studio || engine || connecting) throw Error()
+  if (connecting) throw Error()
   const existing = outputs.get(view)
   if (existing) {
     if (existing.isMinimized()) existing.restore()
@@ -122,12 +137,123 @@ function register() {
   }
   let computing = false
   handle('lab', async (input) => {
-    if (engine || studio || connecting || smoke || computing) throw Error()
+    if (engine || desk || studio || connecting || smoke || computing) throw Error()
     computing = true
     try {
       return await lab(runtime, input)
     } finally {
       computing = false
+    }
+  })
+  const foreground = () =>
+    testing || (!win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized())
+  handle('startDesk', async (raw) => {
+    if (desk || studio || engine || saving || dirty || connecting || computing || smoke || !foreground())
+      return { error: 'Finish edits and disconnect other sessions first.' }
+    connecting = true
+    let pipe: DeskPipe | undefined
+    try {
+      const input = deskStart.parse(raw)
+      const demo = input.mode !== 'hardware'
+      if (!demo && testing) return { error: 'Hardware disabled in tests.' }
+      const library = input.mode === 'example' ? null : await readLibrary(file)
+      const ids = new Set(input.rigs.map((r) => r.id))
+      const rigs = library ? library.rigs.filter((r) => ids.has(r.id)) : examples
+      if (library && !isDeepStrictEqual(rigs, input.rigs))
+        return { error: 'Saved rigs changed. Reopen the desk.' }
+      const focus = library ? input.focus : examples[0].id
+      const conflicts = checkDesk(rigs, focus)
+      if (conflicts.length) return { error: conflicts.join(' ') }
+      if (!demo) {
+        if (focus && !(await drivers(runtime)).atem)
+          return { error: 'Install ATEM Switchers software or turn off focus.' }
+        const decision = await dialog.showMessageBox(win, {
+          type: 'warning',
+          title: 'PTZ Thief',
+          message: 'Connect these rigs disarmed?',
+          detail: [
+            ...rigs.map(({ id, plan: p, marks }) =>
+              [
+                p.site +
+                  ' · Sony ' +
+                  slot(p) +
+                  ' · ' +
+                  p.sony_controller_ip +
+                  ' → ' +
+                  p.visca_bind_ip +
+                  ':' +
+                  p.visca_udp_port,
+                p.wifi_label +
+                  ' → ' +
+                  p.raveneye_peer +
+                  ' · ' +
+                  p.lens +
+                  ' · ' +
+                  (marks ? 'Zoom ' + marks.wide + ' to ' + marks.tele : 'Zoom off'),
+                focus === id ? 'Pocket 6K · ' + p.atem_ip + ' HDMI 6' : 'Focus off',
+              ].join('\n'),
+            ),
+            'Experimental direct VISCA. Confirm all previous controllers and Ronin are closed, each link has its own adapter and network, and each listed mounting, range and focus route is verified. Keep every rig off air, in sight and within reach of a physical stop.',
+          ].join('\n\n'),
+          buttons: ['Cancel', 'Confirm and connect disarmed'],
+          defaultId: 0,
+          cancelId: 0,
+        })
+        if (decision.response !== 1) return { error: 'Connection cancelled.' }
+      }
+      const cfg = await configuration(
+        demo ? home : join(home, 'Multi'),
+        rigs,
+        focus,
+        demo ? null : await adapters(),
+      )
+      if (!foreground() || (library && !isDeepStrictEqual(await readLibrary(file), library)))
+        return { error: 'Window or rig settings changed. Review the selected rigs.' }
+      pipe = new DeskPipe(runtime)
+      const state = await pipe.open(cfg)
+      if (!foreground()) return { error: 'Window inactive. All sessions closed.' }
+      desk = pipe
+      pipe = undefined
+      return { state }
+    } catch (e) {
+      return {
+        error:
+          e instanceof Error && e.message.length < 400 ? e.message : 'Check all selected rigs and routes.',
+      }
+    } finally {
+      await pipe?.close().catch(() => {})
+      connecting = false
+    }
+  })
+  handle('desk', async (raw) => {
+    const msg = deskRequest.parse(raw)
+    const current = desk
+    if (!current || current.token !== msg.token)
+      return { closed: true, error: 'Desk closed. Inspect the rigs.' }
+    try {
+      if (msg.action === 'close') {
+        await disconnectDesk(current)
+        return { closed: true }
+      }
+      if (
+        msg.action !== 'stop' &&
+        msg.action !== 'poll' &&
+        (!foreground() || Date.now() - msg.at > 300 || Date.now() - msg.at < -50)
+      ) {
+        return {
+          state: await current.send({ action: 'stop' }),
+          error: 'Inactive or expired command. Check all rigs.',
+        }
+      }
+      return { state: await current.send(msg) }
+    } catch (e) {
+      await disconnectDesk(current).catch(() => {})
+      return {
+        closed: true,
+        error:
+          (e instanceof Error && e.message.length < 350 ? e.message : 'Desk unavailable.') +
+          ' Check all rigs before reconnecting.',
+      }
     }
   })
   handle('drivers', () => drivers(runtime))
@@ -136,7 +262,7 @@ function register() {
     if (setup?.phase !== 'installing') cancellation?.abort()
   })
   handle('install', async (component) => {
-    if (smoke || testing || studio || engine || connecting || saving || computing || !win.isFocused())
+    if (smoke || testing || studio || desk || engine || connecting || saving || computing || !win.isFocused())
       return 'Finish editing and disconnect all sessions first.'
     connecting = true
     const cancel = (cancellation = new AbortController())
@@ -189,8 +315,14 @@ function register() {
       connecting = false
     }
   })
+  handle('aboutSite', async (site) => {
+    if (testing || smoke || !win.isFocused()) return
+    if (site === 'author') await shell.openExternal('https://weirdmachine.org/')
+    if (site === 'big') await shell.openExternal('https://brooklineinteractive.org/')
+    if (site === 'community') await shell.openExternal('https://communityai.studio/')
+  })
   handle('vendor', async (which) => {
-    if (testing || smoke || engine || studio || connecting || !win.isFocused()) return
+    if (testing || smoke || engine || desk || studio || connecting || !win.isFocused()) return
     if (which === 'atem')
       await shell.openExternal(
         'https://www.blackmagicdesign.com/support/family/atem-live-production-switchers',
@@ -206,6 +338,7 @@ function register() {
       saving ||
       dirty ||
       connecting ||
+      desk ||
       studio ||
       engine ||
       computing
@@ -219,7 +352,7 @@ function register() {
       const found = await poll(port, 1100)
       if ('status' in found) {
         if (!compatible(found.status))
-          return 'A different service is running on the bridge port. Open Monitor to check it.'
+          return 'A different service is running on the bridge port. Open Diagnostics to check it.'
         const mismatch = rig ? differences(rig.plan, found.status) : []
         if (mismatch.length)
           return 'Running bridge differs from this rig. Check ' + mismatch.join(', ') + ' in Rig setup.'
@@ -228,7 +361,7 @@ function register() {
         return 'joined'
       }
       if (found.error !== 'offline')
-        return 'The bridge port is busy or unresponsive. Check Monitor. No second bridge was started.'
+        return 'The bridge port is busy or unresponsive. Check Diagnostics. No second bridge was started.'
       if (testing) return 'Finish editing and disconnect other sessions first.'
       if (!rig?.marks) return 'Open Guided setup to save this rig and its measured lens marks.'
       const { marks } = rig
@@ -329,6 +462,21 @@ function register() {
       },
   )
   handle('studioAction', (data) => studio?.act(data) ?? { error: 'Connect to the bridge first.' })
+  handle('stopSession', async () => {
+    if (desk) {
+      const active = desk
+      try {
+        await active.send({ action: 'stop' })
+      } catch {
+        await disconnectDesk(active)
+        throw Error()
+      }
+    } else if (studio) {
+      const result = await studio.stop()
+      if (result.error) throw Error()
+    } else if (engine) engine.stop()
+    else throw Error()
+  })
   handle('studioStop', () => studio?.stop() ?? { error: 'Stop at the bridge.' })
   handle('studioInterrupt', (scope) =>
     scope === 'tab'
@@ -340,7 +488,7 @@ function register() {
   handle('picture', (id) => studio?.picture(id) ?? null)
   const account = testing ? home : app.getPath('home')
   handle('relay', async () => {
-    if (studio || smoke || engine || connecting) return 'invalid'
+    if (desk || studio || smoke || engine || connecting) return 'invalid'
     try {
       const lib = await readLibrary(file)
       const rig = lib.rigs.find((r) => r.id === lib.selected)
@@ -350,7 +498,7 @@ function register() {
     }
   })
   handle('saveModule', async () => {
-    if (studio || smoke || engine || connecting) return false
+    if (desk || studio || smoke || engine || connecting) return false
     const result = await dialog.showOpenDialog(win, {
       title: 'Choose where to save the Companion module',
       properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
@@ -365,7 +513,7 @@ function register() {
     return true
   })
   handle('connect', async (data) => {
-    if (studio || engine || connecting || saving || dirty || smoke)
+    if (desk || studio || engine || connecting || saving || dirty || smoke)
       return { error: 'Finish editing or disconnect first.' }
     connecting = true
     try {
@@ -461,10 +609,10 @@ function register() {
     }
     return result
   })
-  handle('info', () => ({ version: app.getVersion(), preview: smoke }))
+  handle('info', () => ({ version: app.getVersion(), preview: smoke, multi: !testing && !smoke }))
   handle('display', showDisplay)
   handle('exportTimes', async (input) => {
-    if (studio || engine || connecting || smoke) throw Error()
+    if (desk || studio || engine || connecting || smoke) throw Error()
     const profile = offlineTimes.parse(input)
     const { filePath, canceled } = await dialog.showSaveDialog(win, {
       title: 'Export offline preset times',
@@ -481,8 +629,7 @@ function register() {
     return true
   })
   handle('saveText', async (text) => {
-    if (studio || engine || connecting || smoke || typeof text !== 'string' || text.length > 60000)
-      throw Error()
+    if (connecting || smoke || typeof text !== 'string' || text.length > 60000) throw Error()
     const result = await dialog.showSaveDialog(win, {
       title: 'Save prompter script',
       defaultPath: 'Script.txt',
@@ -500,7 +647,7 @@ function register() {
     return data
   })
   handle('save', async (data) => {
-    if (studio || engine || connecting || saving || !writable || smoke) throw Error()
+    if (desk || studio || engine || connecting || saving || !writable || smoke) throw Error()
     saving = true
     try {
       await saveLibrary(file, data)
@@ -509,7 +656,7 @@ function register() {
     }
   })
   handle('poll', () => {
-    if (studio || smoke || engine || connecting) return { error: 'offline' }
+    if (desk || studio || smoke || engine || connecting) return { error: 'offline' }
     // The test override only exists for unpackaged development builds.
     return (request ??= poll(port).finally(() => {
       request = undefined
@@ -536,6 +683,7 @@ function register() {
       !smoke &&
       !testing &&
       !engine &&
+      !desk &&
       !studio &&
       !connecting &&
       win.isFocused()
@@ -545,6 +693,7 @@ function register() {
   handle('inspect', async (key: RouteKey, p) => {
     if (
       !routeKeys.includes(key) ||
+      desk ||
       studio ||
       engine ||
       smoke ||
@@ -698,22 +847,26 @@ async function launch() {
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   win.webContents.on('will-attach-webview', (event) => event.preventDefault())
   win.on('blur', () => {
+    stopDesk()
     engine?.stop()
     void studio?.blur()
   })
   const stopHidden = () => {
+    stopDesk()
     void studio?.interrupt('Control window hidden. Verify the stop.')
   }
   win.on('hide', stopHidden)
   win.on('minimize', stopHidden)
   win.webContents.on('before-input-event', (_event, key) => {
     if (key.type === 'keyDown' && key.key === 'Escape') {
+      stopDesk()
       engine?.stop()
       void studio?.interrupt('Escape pressed. Confirm the rig has stopped.')
     }
   })
   const end = () => {
     if (setup?.phase !== 'installing') cancellation?.abort()
+    if (desk) void disconnectDesk(desk).catch(() => {})
     void engine?.close()
     void studio?.interrupt('Control interrupted. Check the rig.')
   }
@@ -730,6 +883,17 @@ async function launch() {
       else
         dialog.showMessageBoxSync(win, {
           message: 'Finish or cancel the Blackmagic installer, then close PTZ Thief.',
+        })
+      return
+    }
+    if (desk) {
+      event.preventDefault()
+      void disconnectDesk(desk)
+        .catch(() => {
+          if (!testing) dialog.showErrorBox('PTZ Thief', 'Stop unconfirmed. Check every rig in person.')
+        })
+        .finally(() => {
+          if (!win.isDestroyed()) win.close()
         })
       return
     }
@@ -794,9 +958,9 @@ async function launch() {
     console.log('Packaged bridge entry point and isolated preview API passed')
     for (const view of ['prompter', 'clock'] as const) {
       const tab = await win.webContents.executeJavaScript(`new Promise(resolve=>{
-        const target=Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent.toLowerCase()==='${view}')
-        if (!target) return resolve(false)
-        target.click()
+        Array.from(document.querySelectorAll('nav button')).find(b=>b.textContent==='Tool Suite')?.click()
+        const choose=setInterval(()=>{const target=document.querySelector('[data-tool="${view}"]')
+          if(target){clearInterval(choose);target.click()}},80)
         const timer=setInterval(()=>{if(document.querySelector('.presenter .${view === 'prompter' ? 'reading-copy' : 'time-face'}')){
           clearInterval(timer);resolve(true)
         }},100)
@@ -826,6 +990,15 @@ async function launch() {
     }
     if (!refused) throw Error('Studio did not enforce the handoff')
     console.log('Packaged Studio worker and SDK files passed offline')
+    const multi = new DeskPipe(runtime)
+    try {
+      const state = await multi.open(await configuration(home, examples, examples[0].id, null))
+      if (!state.demo || state.rigs.length !== 2 || state.rigs.some((r) => r.armed))
+        throw Error('Multi preview failed')
+    } finally {
+      await multi.close()
+    }
+    console.log('Packaged multi-rig desk opened two disarmed synthetic rigs and closed')
     const probe = new Engine(runtime, false)
     const result = await probe.open({ mode: 'bench' })
     const closed = await probe.close()

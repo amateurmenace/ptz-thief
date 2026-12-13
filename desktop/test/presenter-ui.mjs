@@ -30,7 +30,17 @@ const listen = (window) => {
 listen(page)
 app.on('window', listen)
 const btn = (name) => page.getByRole('button', { name, exact: true })
-const view = async (name) => page.locator('nav').getByText(name, { exact: true }).click()
+const view = async (name) => {
+  const tools = name === 'Prompter' || name === 'Clock'
+  await page
+    .locator('nav')
+    .getByText(tools ? 'Tool Suite' : name, { exact: true })
+    .click()
+  if (tools) {
+    await page.locator('.tool-list').waitFor()
+    await btn(name).click()
+  }
+}
 const capture = async (name, w = page) => {
   await w.evaluate(() => document.fonts.ready)
   await w.waitForTimeout(170)

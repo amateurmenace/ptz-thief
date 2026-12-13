@@ -51,6 +51,7 @@ def sony_axis(value, curve="responsive"):
 
 class SonyControl(Coordinator):
     supervised = True
+    required_channels = CHANNELS
 
     def __init__(self, cfg, clock=time.monotonic):
         super().__init__(cfg, "hardware", clock)
@@ -227,9 +228,9 @@ class SonyControl(Coordinator):
             raise Unavailable("Select your camera and wait for fresh controller traffic")
         if rx.last_control and time.time() - rx.last_control["time"] < 0.5:
             raise Unavailable("Let the controls rest for a moment")
-        if not self.zoom_confirmed or not self.tilt_available():
+        if ("zoom" in self.required_channels and not self.zoom_confirmed) or not self.tilt_available():
             raise Unavailable("Verify the mounted lens range and pan/tilt first")
-        for channel in CHANNELS:
+        for channel in self.required_channels:
             if error := self.blocked(channel):
                 raise Unavailable(error)
         if getattr(self.atem, "pending", None) is not None:
@@ -246,6 +247,14 @@ class SonyControl(Coordinator):
         self.last_stop.clear()
         self.speeds = (0, 0)
         self.reason = "Sony controls enabled"
+
+    def maintain_session(self, selected):
+        """Extend healthy operator ownership only. Never extend a drive or revive a stop."""
+        now = self.clock()
+        if (self.armed and not self.testing and selected and self.raven.ready
+                and self.sony_seen is not None and 0 <= now - self.sony_seen <= 2
+                and self.expires is not None and now < self.expires):
+            self.expires = now + SESSION_SECONDS
 
     def waiting_for_speed(self, now):
         return bool(
@@ -448,6 +457,13 @@ class SonyControl(Coordinator):
             return
         self.tick()
         now = self.clock()
+        # A disarmed inspection can only ask the SDK for its current values.
+        if (not self.armed and data.get("channel") == "image_read"
+                and data.get("phase") == "start" and data.get("generation") == self.generation
+                and not self.active and not self.testing and not self.owner
+                and self.atem.ready and hasattr(self.atem, "image")):
+            self.atem.image(token)
+            return
         if (not self.armed or self.testing or not selected or self.sony_seen is None
                 or not 0 <= now - self.sony_seen < 2 or self.await_poll
                 or self.held or self.interlock or self.store_wait or self.zoom_stop
@@ -461,8 +477,32 @@ class SonyControl(Coordinator):
                 raise Unavailable("Release and wait for current status")
         elif data.get("phase") != "hold" or self.preview != (token, kind) or self.owner != "page":
             raise Unavailable("Gesture ended. Press again.")
+        if kind in ("image_read", "image_set"):
+            if data.get("phase") != "start" or not hasattr(self.atem, "image"):
+                raise Unavailable("HDMI 6 image controls unavailable")
+            self.atem.image(token, data if kind == "image_set" else None)
+            return
+        if kind == "focus_step":
+            # A wheel detent is a single signed ATEM offset. No timed hold, queue or repeat.
+            x = data.get("x")
+            if (data.get("phase") != "start" or data.get("y") != 0
+                    or type(x) not in (int, float) or not 0 < abs(x) <= 1
+                    or now < self.next_focus or getattr(self.atem, "pending", None) is not None):
+                raise Unavailable("Wait for the previous focus adjustment")
+            units = math.copysign(max(1, round(32 * abs(x))), x)
+            self.atem.send("focus", (units / 2048,))
+            self.next_focus = now + .075
+            self.reason = "HDMI 6 focus step"
+            return
         if kind == "af":
             self.one_push()
+            return
+        if kind == "kelvin":
+            if now < self.next_wb or not getattr(self.atem, "card_available", False):
+                raise Unavailable("Manual WB unavailable or busy")
+            self.atem.set_kelvin(token, data.get("kelvin"))
+            self.next_wb = now + 2
+            self.reason = "Manual color temperature requested on HDMI 6"
             return
         if kind in ("meter", "card"):
             if (not self.pictures or not self.pictures.ready(self) or now < self.next_wb
@@ -781,6 +821,7 @@ class SonyControl(Coordinator):
         state["sony_control"] = {
             "tuning": self.tuning.copy() if self.presets is not None else None,
             "card_available": bool(self.atem.ready and getattr(self.atem, "card_available", False)),
+            "image_sample": getattr(self.atem, "image_sample", None),
             "card_sample": getattr(self.atem, "card_sample", None),
             "one_push_available": can_af,
             "awb_available": bool(self.atem.ready and getattr(self.atem, "awb_available", False)),

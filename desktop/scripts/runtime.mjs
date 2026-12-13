@@ -36,9 +36,10 @@ export const modules = [
   'live_recall',
   'frame_check',
   'win_focus',
+  'image_control',
 ]
   .map((x) => 'bigptz/' + x + '.py')
-  .concat(['__main__.py', 'worker.py', 'lab.py', 'bridge.py'])
+  .concat(['__main__.py', 'worker.py', 'lab.py', 'bridge.py', 'multi.py', 'rehearsal.py'])
 const version = '3.14.11'
 const macSha = 'ce89b7aaf6567e80fb08ff2e99626c5779ebf40cba81bcae477060a4b7eefbf9'
 const winSha = '52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964'

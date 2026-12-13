@@ -1,10 +1,15 @@
 import type { Component, Check, InstallStatus } from './drivers.ts'
+import type { DeskRequest, DeskResult, DeskStart } from './multi.ts'
 import type { Adapter, Library, Plan, RouteCheck } from './profile.ts'
 import type { Snapshot } from './status.ts'
 import type { Start, Request, Result } from './engine.ts'
 import type { Command, StudioFrame, Outcome } from './studio.ts'
 import type { Display } from './presenter.ts'
 export type API = {
+  stopSession: () => Promise<void>
+  aboutSite: (site: 'author' | 'big' | 'community') => Promise<void>
+  startDesk: (input: DeskStart) => Promise<DeskResult>
+  desk: (input: DeskRequest) => Promise<DeskResult>
   display: (view: Display) => Promise<void>
   saveText: (text: string) => Promise<boolean>
   exportTimes: (times: import('./transitions.ts').Times) => Promise<boolean>
@@ -37,7 +42,7 @@ export type API = {
   saveModule: () => Promise<boolean>
   connect: (input: Start) => Promise<Result>
   engine: (input: Request) => Promise<Result>
-  info: () => Promise<{ version: string; preview: boolean }>
+  info: () => Promise<{ version: string; preview: boolean; multi: boolean }>
   read: () => Promise<Library>
   save: (library: Library) => Promise<void>
   poll: () => Promise<Snapshot>

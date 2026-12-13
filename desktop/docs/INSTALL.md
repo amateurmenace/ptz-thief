@@ -1,6 +1,6 @@
 # PTZ Thief · Operator guide
 
-**0.8.0 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
+**0.9.0 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
 
 ## Install
 
@@ -46,13 +46,13 @@ These specific versions match the commissioning environment. The app never updat
 
 ## Prompter and Clock
 
-Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.8.0. **Prompter** and **Clock** appear next to **Monitor**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
+Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.9.0. Open **Tool Suite** for **Prompter** and **Clock**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
 
 1. Choose **Prompter**. Clear the sample, paste your own script or choose **Import .txt**. Use plain text up to 60,000 characters. Edits pause the prompter and return to the start. **Save .txt** exports a copy. To move a script from BIG Studio, save it there and import the file here.
 2. Adjust text size, reading line, speed and mirror settings. Use **Play** and **Pause**. Outside the editor, press Space to toggle playback, up or down to change speed and left or right to move between paragraphs. Word speed is an estimate. Check text orientation on the glass.
 3. Choose **Clock**. For a countdown, pick a preset or enter minutes and seconds and choose **Set time**. Press **Start**. The last 30 seconds turn amber. Red indicates overtime. **+1 min** extends the countdown. Changing modes or setting a new duration resets the timer. **Stopwatch** counts up and **Time of day** follows the computer clock.
 4. Choose **Open display** in either tab. Move its new window to an extended monitor. Press **F** for full screen and **Esc** to exit. Open the other tab and repeat to run both outputs. Each window keeps its own tool when the operator changes tabs. A presenter cue appears on both outputs until you choose **Clear cue**.
-5. Close PTZ Thief to close both windows. The script and settings stay on the computer. Playback and cues reset on launch. Open and arrange displays before arming hardware. Disconnect an active control session to change tabs.
+5. Close PTZ Thief to close both windows. The script and settings stay on the computer. Playback and cues reset on launch. Open and arrange displays before arming hardware. You can change tabs during manual operation. Keep the app visible.
 
 ## Offline preset times
 
@@ -74,7 +74,7 @@ Choose **Control → Advanced tools → Recall lab**. Enter the change in raw pa
 
 ## First five minutes
 
-1. **Try Control → Advanced tools → Rehearsal.** Start the rehearsal, arm it, choose a direction, then press Escape. Check that the display returns to Disarmed. Disconnect. In Monitor, choose the source. Local bridge is the default. Offline means the app has no usable status from this computer. Choose **Explore demo** for generated signals. Return using the source button at the top right.
+1. **Try Control → Advanced tools → Rehearsal.** Start the rehearsal, arm it, choose a direction, then press Escape. Check that the display returns to Disarmed. Disconnect. In Diagnostics, choose the source. Local bridge is the default. Offline means the app has no usable status from this computer. Choose **Demo** for generated signals. Return using the source button at the top right.
 2. **Open Rig setup.** Choose New rig, Import for a .bigptz.json file, or Read from bridge to prepare a new draft from reported fields. Give each mounting a unique rig name. Check the selected physical lens yourself.
 3. **Identify each network.** For RavenEye alone, leave Sony and ATEM text fields blank. Choose the existing local adapter for each used path or enter its service label manually. Enter the RavenEye peer and control port. For Sony, add the computer’s receiving address, the controller IPv4, group and camera. For a separate ATEM bridge plan, add the switcher and actual HDMI input. The suggested ports are 52381 and 9005. Confirm both locally. The bridge does not report its RavenEye port.
 4. **Check routes.** The app asks the OS which source address it would use. If a route differs, check that adapter and its assigned network with your technician. A match says nothing about port ownership, firewall rules, device responses or controller registration. The app changes no OS settings.
@@ -82,7 +82,7 @@ Choose **Control → Advanced tools → Recall lab**. Enter the change in raw pa
 
 ## Built-in controls for supervised testing
 
-Only a technician with an independently commissioned rig should test hardware. Use an isolated local network. Keep the camera clear and a physical stop within reach. Never depend on a computer or network command to prevent injury or damage. Use Monitor if a separate bridge already owns the equipment.
+Only a technician with an independently commissioned rig should test hardware. Use an isolated local network. Keep the camera clear and a physical stop within reach. Never depend on a computer or network command to prevent injury or damage. Use Diagnostics if a separate bridge already owns the equipment.
 
 - **RavenEye** uses the selected adapter and peer on UDP 9005. A fresh session requires confirmation of the handoff, previous pan, tilt and stop tests, and a separate physical clearance check. It starts disarmed. The arm window lasts up to 30 seconds and each step lasts up to 150 ms. Optional physical zoom requires verified lens marks for this mounting and fresh, steady raw readings inside the interval. Recheck after any remount.
 - **Sony joystick** uses a dedicated VISCA port by default. When a matching PTZ Thief relay is enabled, the app offers the shared path automatically. See [Companion setup](COMPANION.md) for the one-time import. Verify the displayed input before handoff. An existing studio bridge stays in charge until the operator releases it.

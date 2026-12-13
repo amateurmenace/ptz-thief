@@ -221,6 +221,16 @@ try {
   await button('Arm controls').click()
   await button('Rig clear · Arm').click()
   await text('Armed · 4:50').waitFor()
+  const stopsBefore = hits.filter((x) => x.path === '/stop').length
+  await button('Bridge health and settings').click()
+  await page.getByRole('heading', { name: 'Diagnostics' }).waitFor()
+  await button('Tool Suite').click()
+  await button('Clock').click()
+  await button('About').click()
+  await page.getByText('Stephen Walter', { exact: true }).waitFor()
+  await page.locator('nav').getByRole('button', { name: 'Control', exact: true }).click()
+  await text('Armed · 4:50').waitFor()
+  assert.equal(hits.filter((x) => x.path === '/stop').length, stopsBefore)
   await button('Presets').click()
   assert(await time.isDisabled())
   await page.getByLabel('Preset number').fill('5')
@@ -297,9 +307,7 @@ try {
   await page.getByText(/Visit 4 of 4 · Verify return to 2/).waitFor()
   await shot('pair-returns')
   assert(hits.length > handoff && handoff > before + 1)
-  assert(
-    hits.slice(before + 1).every((h) => h.path === '/self-test/pulse' && h.data.key === 'b'.repeat(48)),
-  )
+  assert(hits.slice(before + 1).every((h) => h.path === '/self-test/pulse' && h.data.key === 'b'.repeat(48)))
   s.visual_run.stops.push({ number: 2, matched: false, reference: false })
   Object.assign(s.visual_run, {
     running: false,
