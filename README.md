@@ -2,14 +2,7 @@
 
 Set up a camera rig, keep lens marks for each mounting and see what the control bridge is reporting. PTZ Thief runs on macOS and Windows. Try **Explore demo** on a computer without camera hardware.
 
-**[Download the v0.1.0 preview](https://github.com/amateurmenace/ptz-thief/releases/tag/v0.1.0)** · [Installation and operator guide](desktop/docs/INSTALL.md)
-
-| Computer | Download |
-| --- | --- |
-| Apple silicon or Intel Mac | [Universal disk image](https://github.com/amateurmenace/ptz-thief/releases/download/v0.1.0/PTZ-Thief-0.1.0-macOS-universal.dmg) |
-| Windows x64 | [Setup installer](https://github.com/amateurmenace/ptz-thief/releases/download/v0.1.0/PTZ-Thief-0.1.0-Windows-x64-Setup.exe) |
-
-This preview has no publisher signatures or Apple notarization. Your operating system may block installation. Leave platform protections enabled.
+**In development.** The first installer release is on hold while the control engine is being integrated. The current desktop source offers offline setup and monitoring of a separate local bridge.
 
 ![PTZ Thief showing the built-in demo](desktop/docs/monitor.png)
 
