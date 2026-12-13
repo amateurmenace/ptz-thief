@@ -150,9 +150,19 @@ try {
   ).map((s) => Buffer.from(s, 'base64'))
   await button('Connect to running bridge').click()
   await text('Live').waitFor()
-  await page.waitForFunction(
-    () => document.querySelectorAll('.shot-photo img[data-ready=true]').length === 3,
-  )
+  // Thumbnail requests are intentionally lazy. Bring each shot into the
+  // scrolling panel on smaller displays before asserting successful decode.
+  const verifyPictures = async (ids) => {
+    for (const id of ids) {
+      const photo = page.getByAltText('Snapshot for preset ' + id, { exact: true })
+      await photo.scrollIntoViewIfNeeded()
+      await page
+        .locator('.shot-photo img[alt="Snapshot for preset ' + id + '"][data-ready=true]')
+        .waitFor({ state: 'attached' })
+      assert(await photo.evaluate((el) => el.complete && el.naturalWidth === 960))
+    }
+  }
+  await verifyPictures([1, 2, 3])
   await shot('studio')
   assert.equal(hits.length, 0)
   await button('Preset 2').click()
@@ -179,9 +189,10 @@ try {
   await text('Live').waitFor()
   delete s.snapshot_versions['2']
   s.snapshot_slots = [1, 3]
-  await page.waitForFunction(
-    () => document.querySelectorAll('.shot-photo img[data-ready=true]').length === 2,
-  )
+  await page
+    .locator('.shot-photo img[alt="Snapshot for preset 2"][data-ready=true]')
+    .waitFor({ state: 'detached' })
+  await verifyPictures([1, 3])
   await button('Disconnect picture').click()
   await button('Confirm').click()
   await button('Connect picture').click()
@@ -367,6 +378,20 @@ try {
       ' simulated POSTs. Camera 6, fresh frames, revoked thumbnails, picture lifecycle, guide, store, tuning, marks, pair handoff, results, tab, visibility, cancellation, stop and disconnect.',
   )
 } catch (e) {
+  if (page)
+    console.error(
+      await page
+        .evaluate(() => ({
+          viewport: [innerWidth, innerHeight],
+          hidden: document.hidden,
+          shots: Array.from(document.querySelectorAll('.shot-photo img'), (img) => [
+            img.alt,
+            img.dataset.ready,
+            img.getBoundingClientRect().top,
+          ]),
+        }))
+        .catch(() => null),
+    )
   console.error(
     e,
     errors,
