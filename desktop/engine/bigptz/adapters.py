@@ -93,8 +93,18 @@ class Atem:
             line = None
         if line not in (b"READY 6", b"READY 6 AF"):
             self.close()
+            if sys.platform == "darwin":
+                failure = {
+                    3: "ATEM SDK runtime missing. Open Setup check.",
+                    4: "ATEM connection refused or timed out. Check the switcher address and macOS Local Network access for PTZ Thief.",
+                    6: "A different switcher answered. Verify the Mini Extreme ISO G2 address.",
+                    7: "ATEM camera control interface unavailable. Check ATEM Switchers.",
+                    9: "The ATEM answered but HDMI 6 focus is unavailable. Check Camera 6 in ATEM Software Control.",
+                }.get(self.proc.returncode)
+                if failure:
+                    raise Unavailable(failure)
             raise Unavailable(
-                "Check ATEM Switchers software, Mini Extreme ISO G2 route and HDMI 6 camera control."
+                "Could not confirm ATEM HDMI 6 control. Open Guided setup and run the ATEM check."
             )
         self.one_push_available = line == b"READY 6 AF"
         self.ready, self.reason = True, None

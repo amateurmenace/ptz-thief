@@ -1,3 +1,5 @@
+import { inspect, macAccess } from './inspect.ts'
+import { emptyPlan, ipv4, routes, routeKeys, type RouteKey } from '../core/profile.ts'
 import { registration, type Relay } from './relay.ts'
 import { copyFile, constants, writeFile } from 'node:fs/promises'
 import type { Display } from '../core/presenter.ts'
@@ -132,17 +134,7 @@ function register() {
     if (setup?.phase !== 'installing') cancellation?.abort()
   })
   handle('install', async (component) => {
-    if (
-      smoke ||
-      testing ||
-      studio ||
-      engine ||
-      connecting ||
-      dirty ||
-      saving ||
-      computing ||
-      !win.isFocused()
-    )
+    if (smoke || testing || studio || engine || connecting || saving || computing || !win.isFocused())
       return 'Finish editing and disconnect all sessions first.'
     connecting = true
     const cancel = (cancellation = new AbortController())
@@ -159,6 +151,7 @@ function register() {
         title: 'Blackmagic setup',
         message: 'Download and install ' + p.title + '?',
         detail:
+          (dirty ? 'You have unsaved setup entries. Save before restarting this computer. ' : '') +
           'Download ' +
           sizeGB(p) +
           ' from Blackmagic Design for ' +
@@ -256,6 +249,8 @@ function register() {
       const routes = await paths(plan, true, await adapters(), undefined, true)
       if (!active() || !isDeepStrictEqual(relay, await findRelay()))
         return 'Connection changed. Check the rig and retry.'
+      await macAccess(runtime, 'atem', plan.atem_ip)
+      if (!active()) return 'Confirm the macOS permission, then start the bridge again.'
       pipe = new Embedded(runtime)
       await pipe.start({
         plan,
@@ -394,6 +389,12 @@ function register() {
           cancelId: 0,
         })
         if (decision.response !== 1) return { error: 'Connection cancelled.' }
+        try {
+          await paths(plan, input.mode === 'joystick', await adapters())
+          await macAccess(runtime, 'raveneye', plan.raveneye_peer)
+        } catch (e) {
+          return { error: e instanceof Error ? e.message : 'Check network permissions.' }
+        }
         if (input.mode === 'joystick' && !isDeepStrictEqual(await registration(account, plan), relay))
           return { error: 'The Sony route changed. Review the input and confirm again.' }
       }
@@ -480,6 +481,60 @@ function register() {
     return (request ??= poll(port).finally(() => {
       request = undefined
     }))
+  })
+  handle('networkSettings', async () => {
+    if (
+      process.platform === 'darwin' &&
+      !smoke &&
+      !testing &&
+      !engine &&
+      !studio &&
+      !connecting &&
+      win.isFocused()
+    )
+      await shell.openExternal(
+        'x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork',
+      )
+  })
+  handle('inspect', async (key: RouteKey, p) => {
+    if (
+      !routeKeys.includes(key) ||
+      studio ||
+      engine ||
+      smoke ||
+      testing ||
+      connecting ||
+      saving ||
+      computing ||
+      !win.isFocused()
+    )
+      return { ok: false, message: 'Disconnect the current session and return to setup.' }
+    connecting = true
+    try {
+      const { label, ip } = routes[key]
+      if (!ipv4.safeParse(p?.[ip]).success || typeof p[label] !== 'string' || !p[label].trim())
+        return { ok: false, message: 'Enter a device IPv4 and select its adapter.' }
+      const plan = {
+        ...emptyPlan,
+        [ip]: p[ip],
+        [label]: p[label],
+        visca_bind_ip: p.visca_bind_ip,
+        atem_input: p.atem_input,
+      }
+      if (key === 'atem') {
+        const state = await poll(port, 650)
+        if (!('error' in state) || state.error !== 'offline')
+          return { ok: false, message: 'Stop the separate bridge before checking ATEM.' }
+      }
+      return { ok: true, message: await inspect(runtime, key, plan) }
+    } catch (e) {
+      return {
+        ok: false,
+        message: e instanceof Error ? e.message.slice(0, 320) : 'Check this network path.',
+      }
+    } finally {
+      connecting = false
+    }
   })
   handle('adapters', () => (testing ? [] : adapters()))
   handle('check', (data) => (testing ? [] : checkRoutes(localPlanSchema.parse(data))))
@@ -721,7 +776,25 @@ else {
   app.on('window-all-closed', () => app.quit())
   app
     .whenReady()
-    .then(launch)
+    .then(async () => {
+      // LaunchServices diagnostic uses this exact app identity. Only the saved
+      // profile is accepted. No engine, actuators, VISCA socket or camera writes.
+      if (!smoke && !testing && process.platform === 'darwin' && process.argv.includes('--verify-rig')) {
+        try {
+          const lib = await readLibrary(file)
+          const plan = planSchema.parse(lib.rigs.find((r) => r.id === lib.selected)?.plan)
+          const state = await poll(port, 650)
+          if (!('error' in state) || state.error !== 'offline') throw Error('Another bridge is running.')
+          for (const key of routeKeys) console.log(key, await inspect(runtime, key, plan))
+          app.exit(0)
+        } catch (e) {
+          console.error(e instanceof Error ? e.message : 'Profile verification failed')
+          app.exit(1)
+        }
+        return
+      }
+      await launch()
+    })
     .catch(() => {
       if (!smoke && !testing)
         dialog.showErrorBox('PTZ Thief', 'Could not open the app. Reinstall it and try again.')

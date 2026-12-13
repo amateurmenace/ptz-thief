@@ -67,7 +67,13 @@ class RavenSession:
                 print(json.dumps(dict(t=time.time(), event=event, session=self.sid, **fields)), file=stream)
 
     def send(self, data):
-        if self.socket.send(data) != len(data):
+        try:
+            sent = self.socket.send(data)
+        except OSError as exc:
+            raise Unavailable(
+                "RavenEye send failed. Check the Wi-Fi connection and Local Network access for PTZ Thief."
+            ) from exc
+        if sent != len(data):
             raise OSError("Short UDP write")
         self.counts["submitted"] += 1
 

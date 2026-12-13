@@ -20,5 +20,5 @@ os_sdk=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
 /usr/bin/clang++ -isysroot "$os_sdk" -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -std=c++17 -O2 -Wall -fobjc-arc -I "$sdk" native/framing.mm "$sdk/BMDSwitcherAPIDispatch.cpp" -framework CoreGraphics -framework ImageIO -framework AVFoundation -framework Foundation -framework CoreMedia -framework CoreVideo -framework CoreFoundation -o "$app/Contents/MacOS/FrameCheck"
 /usr/bin/codesign --force --sign - "$app"
 
-/usr/bin/clang++ -isysroot "$os_sdk" -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -std=c++17 -O2 -I "$sdk" native/bridge.cpp "$sdk/BMDSwitcherAPIDispatch.cpp" -framework CoreFoundation -o "$1/atem-focus"
+/usr/bin/clang++ -isysroot "$os_sdk" -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -std=c++17 -O2 -fblocks -framework Network -I "$sdk" native/bridge.cpp "$sdk/BMDSwitcherAPIDispatch.cpp" -framework CoreFoundation -o "$1/atem-focus"
 /usr/bin/codesign --force --sign - "$1/atem-focus"

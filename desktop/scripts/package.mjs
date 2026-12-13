@@ -1,3 +1,4 @@
+import { identifyLauncher } from './build-id.mjs'
 import { prepare } from './runtime.mjs'
 import { cp } from 'node:fs/promises'
 import { packager } from '@electron/packager'
@@ -113,9 +114,11 @@ const actual = await getCurrentFuseWire(file)
 for (const [k, v] of Object.entries(flags))
   assert.equal(actual[k], v ? FuseState.ENABLE : FuseState.DISABLE)
 if (mac) {
+  const verifyLauncher = await identifyLauncher(file, name, 'studio.ptzthief.desktop', version)
   // Local ad-hoc integrity seal only. No signing identity, keychain lookup, or upload.
   run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', '--timestamp=none', file])
   run('/usr/bin/codesign', ['--verify', '--deep', '--strict', file])
+  await verifyLauncher()
   const folder = resolve('.tmp/disk-' + arch)
   await rm(folder, { recursive: true, force: true })
   await mkdir(folder)

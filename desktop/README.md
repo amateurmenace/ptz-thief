@@ -4,7 +4,9 @@
 
 **Control → Start built-in bridge** starts the app's own Studio engine. **Connect to running bridge** remains available for an independently managed installation on the same computer. Only one session can own the rig.
 
-![Control room](docs/control.png)
+**Control → Guided setup** walks through the rig, software and network permissions, Sony, RavenEye, zoom limits, ATEM, picture and final review. **Check saved connections** verifies local paths and checks the switcher on Mac. It never moves a camera. [Read the setup walkthrough](docs/INSTALL.md#guided-setup).
+
+![Guided Sony connection check with synthetic addresses](docs/guide-sony.png)
 
 The hardware profile targets Sony group 1 slot 5, RavenEye and HDMI 6 on an ATEM Mini Extreme ISO G2. The Sony speed inputs drive combined pan and tilt. The DJI motor turns the zoom ring. The focus knob and supported O.P.A.F. requests use the switcher's electronic camera-control interface. Each path checks the configured route. Simple RavenEye and short Sony sessions remain available for other profiles.
 

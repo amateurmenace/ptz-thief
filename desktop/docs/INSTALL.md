@@ -1,6 +1,6 @@
 # PTZ Thief · Operator guide
 
-**0.6.1 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
+**0.6.2 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
 
 ## Install
 
@@ -12,6 +12,21 @@ The Mac build uses an ad hoc signature and has no notarization. Windows Setup is
 | 64-bit Windows 10 or 11 on x64 hardware | Windows-x64-Setup.exe | Run Setup as your normal user. Open PTZ Thief from Start. |
 
 The Universal Mac app includes native Apple silicon code. If you have a previous Intel-only test copy, quit it and replace that copy with the Universal app. In Finder, select the app and choose File → Get Info. Check for **Application (Universal)** and leave **Open using Rosetta** unchecked if shown. [Apple explains the Intel app warning](https://support.apple.com/en-us/102527).
+
+## Guided setup
+
+Quit older copies of PTZ Thief first. In **Control → Guided setup**, review the selected rig or choose **New rig**. The guide stays disarmed. If you have a complete profile, choose **Check saved connections**. It checks three local routes and, on Mac, opens a read-only ATEM connection to inspect the model and HDMI 6 camera controls. The checks never send a joystick, zoom, focus, autofocus or routing command.
+
+1. **Your rig** — Give this lens mounting a unique name. Your existing profile stays selected until you save a new one. Changes made in the guide save to a separate rig. Presets and Companion pairing stay with the original.
+2. **Software & access** — Check installed components. On Mac, allow **PTZ Thief** to find devices on the local network. If already blocked, open **System Settings → Privacy & Security → Local Network**, enable **PTZ Thief** and repeat the check. Keep the current adapters and addresses. A missing permission can look like two equipment failures.
+3. **Sony controller** — Enter the RM-IP500's own address and choose the production Ethernet adapter. Check the destination beside the cable icon against group 1, camera 5. Check the table before registering any new slot. A route match alone cannot confirm registration. See [Controller and ATEM](CONTROLLER-ATEM.md).
+4. **RavenEye** — Choose the Wi-Fi adapter and the transmitter address. Check the route. Verify motion in Ronin off air if needed, then quit Ronin before handing over. Only a live bridge session checks the RavenEye heartbeat.
+5. **Zoom range** — Review the mounted lens and measured motor counts. Keep working stops inside the measured ends. Leave unknown values blank and return later through **Lens marks**. A rig without marks can be saved for later setup.
+6. **ATEM focus** — Enter the switcher's network address and choose its adapter. On Mac, **Check HDMI 6** reads the switcher model and focus capabilities. Use ATEM Software Control separately to confirm a visible focus change without zoom. Windows checks the route only.
+7. **Live picture** — On a compatible Mac, confirm Camera 6 at Thunderbolt Out. Leave Program and Preview untouched. Choose **Connect picture** after connecting Studio disarmed.
+8. **Review** — Revisit incomplete rows. Checkmarks summarize this walkthrough and your own confirmations. They do not authorize motion. Return to Control or save your new rig. Select **Start built-in bridge** only after handoff. Wait for live readings before arming separately.
+
+With a working profile, leave camera registration, Companion and motor calibration in place. If a connection fails, click **Review setup** in the error message. No driver reinstall is needed for a Local Network permission error.
 
 ## Blackmagic setup
 
@@ -31,7 +46,7 @@ These specific versions match the commissioning environment. The app never updat
 
 ## Prompter and Clock
 
-Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.6.1. **Prompter** and **Clock** appear next to **Monitor**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
+Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.6.2. **Prompter** and **Clock** appear next to **Monitor**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
 
 1. Choose **Prompter**. Clear the sample, paste your own script or choose **Import .txt**. Use plain text up to 60,000 characters. Edits pause the prompter and return to the start. **Save .txt** exports a copy. To move a script from BIG Studio, save it there and import the file here.
 2. Adjust text size, reading line, speed and mirror settings. Use **Play** and **Pause**. Outside the editor, press Space to toggle playback, up or down to change speed and left or right to move between paragraphs. Word speed is an estimate. Check text orientation on the glass.

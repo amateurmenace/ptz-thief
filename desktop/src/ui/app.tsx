@@ -208,7 +208,7 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           files in the PTZ Thief data folder. Saving is disabled.
         </Notice>
       )}
-      {error && <Notice tone="bad">{error}</Notice>}
+      {error && (!local || studio) && <Notice tone="bad">{error}</Notice>}
       {!studio && feed.lostArmed && (
         <Notice tone="bad">
           Bridge signal lost while armed. Release the controls and check the rig in person. Stop from the
@@ -229,6 +229,10 @@ function App({ version, preview }: { version: string; preview: boolean }) {
         />
       ) : page === 'Control' ? (
         <Control
+          editor={{ lib, rig, commit, dirty, busy: busy || broken }}
+          issue={error}
+          clearIssue={() => say('')}
+          ready={ready && !broken}
           attach={attach}
           checking={checking}
           rig={rig}
@@ -324,8 +328,9 @@ function App({ version, preview }: { version: string; preview: boolean }) {
         <Dialog title="Operator guide" close={() => open(null)}>
           <h3>Start offline</h3>
           <p>
-            Start with Rehearsal. Save a rig name, lens and RavenEye path in Rig setup. Sony and ATEM
-            entries are optional. Saving changes no device settings.
+            Choose Guided setup for a walkthrough. Use Rehearsal to practice offline. Save a rig name, lens
+            and RavenEye path in Rig setup. Sony and ATEM entries are optional. Saving changes no device
+            settings.
           </p>
           <h3>Prompter and Clock</h3>
           <p>

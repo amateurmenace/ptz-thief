@@ -12,6 +12,10 @@ This Studio profile uses a DJI RS 3 Pro with RavenEye, a Pocket Cinema Camera 6K
 | FOCUS knob | ATEM over its own network route, HDMI 6 | Sharpness changes without turning the zoom ring |
 | O.P.A.F. | ATEM Camera 6, if supported | A single focus attempt |
 
+## Check an existing profile
+
+Choose **Control → Guided setup → Check saved connections**. If macOS asks, click **Allow** for PTZ Thief. If the check stops, select **Open Local Network settings**, enable PTZ Thief, come back and recheck that step. On Mac a successful ATEM check verifies the switcher and HDMI 6 control interface. Sony and RavenEye checks verify routes only. The guide stays disarmed.
+
 ## Prepare the computer
 
 1. Quit any other copy of PTZ Thief. Open **Control → Setup check**. Expand **Sony controller & ATEM setup** for the checklist.

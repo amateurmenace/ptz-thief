@@ -15,10 +15,20 @@ npm run stage
 
 On Windows x64 use the same first four commands, then run `npm run package:win`, `npm run smoke` and `npm run stage -- windows`. GitHub Actions can check both platforms. The optional compatibility and source refresh scripts require an adjacent engineering checkout. They are unnecessary for a clean desktop build.
 
-Review the allowlisted source in release/local-source-v0.6.1 and the checksummed installers under release/v0.6.1. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
+Review the allowlisted source in release/local-source-v0.6.2 and the checksummed installers under release/v0.6.2. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
 
 These preview builds use a Mac ad hoc seal and unsigned Windows Setup. Before a production release, test on clean hosts and off-air hardware. Sign nested Mac executables and bundles, notarize and staple the disk image. Sign Windows executables and the final installer with a trusted publisher certificate. Regenerate checksums after signing and verify the downloaded files.
 
 ## Installer validation
 
 On a clean test machine, with no live rig or other bridge, check that only missing components are offered. Confirm cancel leaves the system unchanged. Test a normal vendor installation after reviewing the native prompts, restart if required and recheck. Verify another run offers no replacement. For macOS check both products. For Windows x64 check only ATEM. Test missing internet and low space. Review any new vendor version, installer publisher, archive contents and download action before changing the pins in src/core/drivers.ts and src/host/packages.ts. Never commit vendor archives or temporary URLs.
+
+## Mac network identity
+
+The Universal launcher ships with two Electron build UUIDs shared by unrelated products. After fuse configuration and before signing, scripts/build-id.mjs gives each architecture a distinct build UUID derived from its original UUID, app identifier, version and packaged archive. The packager verifies both values after signing. Verify permission attribution on a clean Mac. Use an Apple-issued signing identity for distribution. See [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) and [TN3178](https://developer.apple.com/documentation/technotes/tn3178-checking-for-and-resolving-build-uuid-problems).
+
+For attended verification, quit PTZ Thief and other bridge sessions. With a saved Studio profile on a Mac, run the following command against an installed copy. It checks only the selected rig's paths and reads HDMI 6 capabilities. A first permission prompt can interrupt the check. Allow PTZ Thief, then repeat. The output contains local addresses and should stay private.
+
+```sh
+open -n -W --stdout /dev/stdout --stderr /dev/stderr '/Applications/PTZ Thief.app' --args --verify-rig
+```

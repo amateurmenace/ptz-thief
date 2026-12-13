@@ -1,11 +1,47 @@
 // Compiles against Blackmagic's redistributable SDK headers.
 #include <BMDSwitcherAPI.h>
 #include <atomic>
+#include <string>
+#include <Network/Network.h>
+#include <dispatch/dispatch.h>
+
+// Ask macOS for the UDP path to one configured peer. No application
+// datagram, control session, or receive listener is created by this check.
+static int checkPath(const char *ip, const char *port) {
+    const std::string service(port);
+    if (service != "9910" && service != "9005" && service != "52381") return 2;
+    auto endpoint = nw_endpoint_create_host(ip, port);
+    auto settings = nw_parameters_create_secure_udp(NW_PARAMETERS_DISABLE_PROTOCOL,
+                                                     NW_PARAMETERS_DEFAULT_CONFIGURATION);
+    auto connection = nw_connection_create(endpoint, settings);
+    if (!connection) return 21;
+    auto queue = dispatch_queue_create("studio.ptzthief.path", DISPATCH_QUEUE_SERIAL);
+    auto done = dispatch_semaphore_create(0);
+    __block int result = 21;
+    __block bool finished = false;
+    nw_connection_set_queue(connection, queue);
+    nw_connection_set_state_changed_handler(connection, ^(nw_connection_state_t state, nw_error_t) {
+        if (finished) return;
+        if (state == nw_connection_state_ready) result = 0;
+        else if (state == nw_connection_state_waiting || state == nw_connection_state_failed) {
+            auto path = nw_connection_copy_current_path(connection);
+            if (path && nw_path_get_unsatisfied_reason(path) == nw_path_unsatisfied_reason_local_network_denied)
+                result = 20;
+            if (path) nw_release(path);
+            if (state == nw_connection_state_waiting && result != 20) return;
+        } else return;
+        finished = true;
+        dispatch_semaphore_signal(done);
+    });
+    nw_connection_start(connection);
+    auto timeout = dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC));
+    nw_connection_cancel(connection);
+    return timeout ? 21 : result;
+}
 #include <cmath>
 #include <cstdio>
 #include <iostream>
 #include <sstream>
-#include <string>
 #include <arpa/inet.h>
 
 template<class T> struct SdkRef {
@@ -44,7 +80,10 @@ public:
 int main(int argc, char **argv) {
     in_addr addr{};
     if (argc < 3 || inet_pton(AF_INET, argv[1], &addr) != 1) return 2;
-    if (argc != 4 || std::string(argv[2]) != "sony-focus" || std::string(argv[3]) != "6") return 2;
+    if (argc != 4) return 2;
+    const std::string mode(argv[2]);
+    if (mode == "check-path") return checkPath(argv[1], argv[3]);
+    if ((mode != "sony-focus" && mode != "inspect") || std::string(argv[3]) != "6") return 2;
     constexpr int target = 6;
     SdkRef<IBMDSwitcherDiscovery> discover{CreateBMDSwitcherDiscoveryInstance()};
     if (!discover.p) { std::cerr << "ATEM SDK bundle unavailable\n"; return 3; }
@@ -89,6 +128,7 @@ int main(int argc, char **argv) {
     SdkRef<Lost> lost{new Lost};
     if (sw->AddCallback(lost.p) != S_OK) return 10;
     std::cout << "READY " << target << (onePush ? " AF" : "") << std::endl;
+    if (mode == "inspect") { sw->RemoveCallback(lost.p); return 0; }
     std::string line;
     while (std::getline(std::cin, line)) {
         if (line == "ONE_PUSH" && onePush) {

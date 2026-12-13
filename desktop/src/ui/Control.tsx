@@ -17,9 +17,12 @@ import {
   Minus,
   Plus,
   LockKeyhole,
+  ListChecks,
   Download,
   Cable,
 } from 'lucide-react'
+import { Guide } from './Guide.tsx'
+import type { EditorProps } from './Setup.tsx'
 import type { Rig } from '../core/profile.ts'
 import { slot } from '../core/profile.ts'
 import type { Action, Result, Start } from '../core/engine.ts'
@@ -31,6 +34,10 @@ import { Lab, SetupCheck } from './Tools.tsx'
 import { OfflineTimes } from './Transitions.tsx'
 
 type Props = {
+  editor: Omit<EditorProps, 'feed'>
+  clearIssue: () => void
+  issue: string
+  ready: boolean
   attach: (embedded?: boolean) => void
   checking: (active: boolean) => void
   rig?: Rig
@@ -38,7 +45,29 @@ type Props = {
   lock: (v: boolean) => void
   setup: () => void
 }
-export function Control({ rig, feed, lock, setup, checking, attach }: Props) {
+export function Control({
+  rig,
+  feed,
+  lock,
+  setup,
+  checking,
+  attach,
+  editor,
+  clearIssue,
+  issue,
+  ready: canGuide,
+}: Props) {
+  const [guide, walk] = useState<number | null>(null)
+  function showGuide(at = 0) {
+    say('')
+    clearIssue()
+    walk(at)
+  }
+  function startStudio(embedded: boolean) {
+    say('')
+    clearIssue()
+    attach(embedded)
+  }
   const [tools, tool] = useState<'check' | 'lab' | null>(null)
   const [moduleHelp, help] = useState(false)
   const [timing, times] = useState(false)
@@ -129,6 +158,7 @@ export function Control({ rig, feed, lock, setup, checking, attach }: Props) {
           }
         : { mode: 'manual', rig, handoff: true, zoomChecked: zoom }
     lock(true)
+    clearIssue()
     say('')
     busy.current = true
     wait(true)
@@ -178,7 +208,32 @@ export function Control({ rig, feed, lock, setup, checking, attach }: Props) {
       window.removeEventListener('keydown', escape, true)
     }
   }, [active])
-  const alert = error && <Notice tone="bad">{error}</Notice>
+  const problem = error || issue
+  const alert = problem && (
+    <Notice tone="bad">
+      {problem}
+      {!s && canGuide && (
+        <button
+          className="fix-setup"
+          onClick={() =>
+            showGuide(
+              /Local Network|permission/i.test(problem)
+                ? 1
+                : /ATEM/i.test(problem)
+                  ? 5
+                  : /Sony/i.test(problem)
+                    ? 2
+                    : /RavenEye/i.test(problem)
+                      ? 3
+                      : 0,
+            )
+          }
+        >
+          Review setup
+        </button>
+      )}
+    </Notice>
+  )
   if (!s) {
     const occupied = !!feed.status || feed.error !== 'offline' || feed.lostArmed
     const missingSony = direct && !plan?.sony_controller_ip
@@ -198,7 +253,7 @@ export function Control({ rig, feed, lock, setup, checking, attach }: Props) {
             <button onClick={setup} disabled={pending}>
               <SlidersHorizontal /> Rig setup
             </button>
-            <button className="connect-bridge" onClick={() => attach(false)} disabled={pending}>
+            <button className="connect-bridge" onClick={() => startStudio(false)} disabled={pending}>
               <Radio /> Connect to running bridge
             </button>
           </div>
@@ -206,8 +261,22 @@ export function Control({ rig, feed, lock, setup, checking, attach }: Props) {
         <section className="studio-entry">
           <div>
             <b>Studio · Sony 01-05</b>
-            <p>Pan, tilt, motor zoom, HDMI 6 focus and presets</p>
+            {rig ? (
+              <p>Pan, tilt, motor zoom, HDMI 6 focus and presets</p>
+            ) : (
+              <p className="guide-callout">
+                Start with Guided setup to connect your first rig, one device at a time.
+              </p>
+            )}
           </div>
+          <button
+            className={rig ? 'guided-button' : 'primary'}
+            disabled={pending || !canGuide || editor.busy}
+            onClick={() => showGuide()}
+          >
+            <ListChecks />
+            Guided setup
+          </button>
           <button disabled={pending} onClick={() => tool('lab')}>
             Recall lab
           </button>
@@ -215,14 +284,15 @@ export function Control({ rig, feed, lock, setup, checking, attach }: Props) {
             Setup check
           </button>
           <button
-            className="primary"
+            className={rig ? 'primary' : ''}
             disabled={pending || !!feed.status?.armed}
-            onClick={() => attach(true)}
+            onClick={() => startStudio(true)}
           >
             <Power />
             Start built-in bridge
           </button>
         </section>
+        {guide !== null && <Guide {...editor} first={guide} close={() => walk(null)} />}
         {tools === 'check' && <SetupCheck close={() => tool(null)} />}
         {tools === 'lab' && <Lab close={() => tool(null)} />}
         {alert}

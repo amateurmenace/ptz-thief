@@ -8,7 +8,7 @@ A desktop control room for a Sony RM-IP500, DJI RS 3 Pro with RavenEye and a Bla
 
 ## First run
 
-The 0.6.1 source preview adds **Download & install** for missing Blackmagic components and a **Sony controller & ATEM setup** checklist. The linked 0.6.0 release offers manual download links. Review official installer prompts before making any system changes.
+The 0.6.2 source preview adds **Control → Guided setup**, a Mac Local Network permission check, read-only HDMI 6 support checks and **Download & install** for missing Blackmagic components and a **Sony controller & ATEM setup** checklist. The linked 0.6.0 release offers manual download links. Review official installer prompts before making any system changes.
 
 Open **Control → Setup check** to see which components the computer has. **Rehearsal** and **Recall lab** work offline. For a commissioned rig, save the routes and measured lens marks, then choose **Start built-in bridge**. It connects disarmed. There is no separate Python or server installation.
 
