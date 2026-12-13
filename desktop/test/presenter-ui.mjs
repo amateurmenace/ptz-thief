@@ -53,8 +53,11 @@ const resize = (width, height) =>
         .setSize(width, height),
     [width, height],
   )
+// Playback continues throughout the independent clock and cue checks. Supply
+// enough copy to stay on air on slower Windows runners before pressing Pause.
 const script =
-  'On tonight’s show, we meet the people behind the camera.\n\nLet’s hear from the studio audience first.\n\nThis is a rehearsal. Welcome to the control room.'
+  'On tonight’s show, we meet the people behind the camera.\n\nLet’s hear from the studio audience first.\n\nThis is a rehearsal. Welcome to the control room.' +
+  '\n\nWhile the clock runs, the presenter continues reading the next segment of the rehearsal.'.repeat(40)
 try {
   await btn('Preset times').click()
   await page.getByLabel('Destination preset').selectOption('2')
