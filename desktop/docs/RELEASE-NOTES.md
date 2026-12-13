@@ -1,8 +1,10 @@
-# PTZ Thief 0.7.1 · RavenEye connection recovery
+# PTZ Thief 0.7.2 · Connection stability and faster direct recall
 
-Download **PTZ-Thief-0.7.1-macOS-universal.dmg** for Apple silicon or Intel Macs on macOS 14+, or **PTZ-Thief-0.7.1-Windows-x64-Setup.exe** for Windows 10/11 x64. The desktop installers include the engine, private Python runtime, ATEM SDK interface files and optional Companion module.
+Download **PTZ-Thief-0.7.2-macOS-universal.dmg** for Apple silicon or Intel Macs on macOS 14+, or **PTZ-Thief-0.7.2-Windows-x64-Setup.exe** for Windows 10/11 x64. The desktop installers include the engine, private Python runtime, ATEM SDK interface files and optional Companion module.
 
-The built-in bridge recognizes extended replies after out-of-order traffic. A brief loss now starts a disarmed check of the current session. A persistent loss offers a RavenEye-only reconnect. Inspect the camera and release the controls before re-arming. The Mac setup check also retries a temporary Local Network delay and can reveal the exact running copy.
+Studio now checks for missing commands and can repair a short gap without replaying old movement. Sony operation and direct recall can stay active while you use another app. Keep the window visible and the rig attended. Hiding, minimizing or losing supervision stops the session. Verification tests still require keyboard focus.
+
+Direct recall runs zoom continuously with eased starts and stops. Pan and tilt use the fresh readings between steps and verify steady readings at the destination. Physical performance with this version still needs supervised testing.
 
 1. Use **Control → Guided setup** for a new rig. Otherwise close Ronin and choose **Connect**. It looks for a compatible local bridge first. New sessions start with controls off.
 2. Check **Connections** and the preview. The built-in Mac session opens ATEM Thunderbolt automatically. For a webcam, select **Webcam / ATEM USB** and the device. Check the actual image. Webcam snapshots are local thumbnails.

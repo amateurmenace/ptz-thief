@@ -18,7 +18,7 @@ from bigptz.axis_run import context
 from bigptz.lenses import Profiles
 from bigptz.link import JogTransport, RavenSession, ReceiveInterruption, ReceiveRecovery
 from bigptz.presets import Presets
-from bigptz.sony_control import SonyControl
+from bigptz.sony_control import SonyControl, SESSION_SECONDS
 from bigptz.snapshots import path_for, versions
 from bigptz.visual_recall import Pictures
 from bigptz.zoom_stop import ZoomStop
@@ -92,6 +92,7 @@ class Studio(Session):
             self.link
             and self.link.opened
             and self.transport.ready
+            and self.link.tx_gap_until is None
             and not (c.active or c.held or c.interlock)
             and self.link.stationary_zoom(c.raven.last_zoom_target_time)
         )
@@ -192,7 +193,7 @@ class Studio(Session):
         if self.recovery or self.opening:
             self.check_receive()
             return
-        if self.reopen_at is not None:
+        if self.reopen_at is not None or link.tx_gap_until is not None:
             return
         if (
             not c.testing
@@ -257,6 +258,21 @@ class Studio(Session):
                 self.offline("Reconnect cancelled")
             return {"armed": False}
         if path == "/status":
+            # Only a healthy attended Studio session renews the arm window.
+            # Never extend a jog, a verification run or a controller lease.
+            now = c.clock()
+            if (
+                c.armed
+                and not c.testing
+                and self.transport.ready
+                and not self.failed.is_set()
+                and self.rx.tally is True
+                and c.sony_seen is not None
+                and now - c.sony_seen <= 2
+                and c.expires is not None
+                and now < c.expires
+            ):
+                c.expires = now + SESSION_SECONDS
             if c.testing and c.run.kind == "direct":
                 c.run.keepalive(c, c.run.key)
             return self.status()
@@ -267,6 +283,7 @@ class Studio(Session):
             return {"connecting": True}
         if (
             self.recovery
+            or self.link.tx_gap_until is not None
             or self.reopen_at is not None
             or (
                 self.recovery_message

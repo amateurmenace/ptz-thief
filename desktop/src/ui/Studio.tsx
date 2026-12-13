@@ -1171,7 +1171,11 @@ export function Studio({
             <>
               <span className={'state-code ' + (s.armed ? 'on' : '')}>
                 <Timer />
-                {s.armed ? 'Armed · ' + seconds(c!.seconds_left) : 'Controls off'}
+                {s.armed
+                  ? internal && !runs(s).some((r) => r?.running)
+                    ? 'Armed · Sony'
+                    : 'Armed · ' + seconds(c!.seconds_left)
+                  : 'Controls off'}
               </span>
               {!s.armed && (
                 <button
@@ -1180,9 +1184,12 @@ export function Studio({
                   onClick={() =>
                     send(
                       { kind: 'arm' },
-                      'Check that 5 is yellow and the joystick is centered. Arming enables pan, tilt, zoom and HDMI 6 focus for up to ' +
-                        seconds(c!.session_seconds) +
-                        '. ' +
+                      'Check that 5 is yellow and the joystick is centered. ' +
+                        (internal
+                          ? 'Sony controls stay armed when switching apps. Keep this window visible and watch the rig. Hide or minimize to stop. '
+                          : 'Arming enables pan, tilt, zoom and HDMI 6 focus for up to ' +
+                            seconds(c!.session_seconds) +
+                            '. ') +
                         (s.presets?.direct_supported
                           ? 'A thumbnail or Sony RECALL can move the rig. Confirm the lens, gimbal base and position reference still match your saved shots and the entire path is clear.'
                           : 'This bridge uses a separate picture recall check.'),
@@ -1391,7 +1398,9 @@ export function Studio({
         </span>
         <span>
           {owned
-            ? 'Keep this window active · Focus loss requests Stop'
+            ? internal && s && !runs(s).some((r) => r?.running)
+              ? 'Stay with the rig · Hide or minimize to stop'
+              : 'Keep this window active · Focus loss requests Stop'
             : 'Connecting never arms the camera'}
         </span>
         <span>Verify stops at the rig</span>

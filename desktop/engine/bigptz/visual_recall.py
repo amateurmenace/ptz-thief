@@ -322,6 +322,9 @@ class Segment(LensLeg):
 class PositionRun(ShortAxes):
     """Bounded position legs shared by numeric recall and picture verification."""
 
+    axis_span = 12
+    zoom_class = Segment
+
     def window(self, link, pose):
         if self.state == "waiting":
             return (
@@ -341,7 +344,7 @@ class PositionRun(ShortAxes):
         if self.state in ("moving", "settling"):
             axis = self.direction[1]
             if (
-                abs(pose[axis] - self.before[axis]) > 12
+                abs(pose[axis] - self.before[axis]) > self.axis_span
                 or abs(pose[1 - axis] - self.before[1 - axis]) > 3
             ):
                 return "Unexpected axis movement"
@@ -364,7 +367,7 @@ class PositionRun(ShortAxes):
                 c.disarm("Zoom segment limit")
                 return
             self.segments += 1
-            self.zoom = Segment(c, pose, self.target[3])
+            self.zoom = self.zoom_class(c, pose, self.target[3])
             self.zoom.until = self.until
             self.state = "zoom"
             self.goal = "wide" if delta[3] < 0 else "tele"

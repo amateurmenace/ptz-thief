@@ -36,6 +36,9 @@ def plan(c):
 class ZoomRun:
     kind = "zoom"
     log_prefix = "auto_zoom"
+    leg_limit = LEG_LIMIT
+    initial_step = 12
+    settle_seconds = 2.0
 
     def __init__(self, c, settings, *, single_target=None):
         self.plan = settings
@@ -107,8 +110,8 @@ class ZoomRun:
             c.disarm("Start reading or lens range changed")
             return
         goal = self.goal
-        speed = math.copysign(12 / 32, 1 if goal == self.plan["tele"] else -1)
-        deadline = now + LEG_LIMIT
+        speed = math.copysign(self.initial_step / 32, 1 if goal == self.plan["tele"] else -1)
+        deadline = now + self.leg_limit
         c.owner = "zoom-test"
         c.active["zoom"] = Jog(deadline, (speed,))
         self.state = "moving"
@@ -155,7 +158,7 @@ class ZoomRun:
             return
         if self.early is None:
             self.early = link.zoom_raw
-        if elapsed < 2 or self.until - now < 0.45:
+        if elapsed < self.settle_seconds or self.until - now < 0.45:
             return
         recent = [(t, v) for t, v in link.zoom_history if t > self.ended and 0 <= now - t < 0.8]
         if len(recent) < 5 or recent[-1][0] - recent[0][0] < 0.45:

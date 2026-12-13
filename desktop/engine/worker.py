@@ -13,7 +13,7 @@ from bigptz.adapters import Unavailable
 from bigptz.control import Coordinator
 from bigptz.desktop_sony import DesktopSony
 from bigptz.shared import Shared, Legacy
-from bigptz.link import RavenSession, JogTransport
+from bigptz.link import RavenSession, JogTransport, ReceiveInterruption
 from bigptz.visca import Receiver
 
 STEPS = {
@@ -151,7 +151,7 @@ class Session:
             self.c.disarm("Arm window ended")
         # A backed-up Sony queue must never drive the rig on a stale link.
         if self.transport and self.transport.ready:
-            self.link.cycle()
+            self.link.cycle(defer_repair=True)
         self.c.tick()  # expire jogs before any new pulse
         if self.udp:
             for _ in range(16):
@@ -162,8 +162,13 @@ class Session:
                 for reply in self.rx.handle(data, addr):
                     self.udp.sendto(reply, addr)
                     self.rx.replies += 1
+            else:
+                if self.transport and self.transport.ready and self.link.tx_gap_until is not None:
+                    raise ReceiveInterruption("Sony input backlog during a RavenEye gap")
         if self.transport:
             self.c.tick()
+            if self.transport.ready and self.link.tx_gap_until is not None:
+                self.link.repair(self.c)
             self.transport.advance()
 
     def command(self, msg):

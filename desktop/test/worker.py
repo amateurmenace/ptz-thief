@@ -570,3 +570,170 @@ for bad in [masked(48,72,1,b"\xfc",z),masked(48,64,1,b"\xfd",z),
     assert wire.counts['invalid']==invalid+1
     assert wire.last_in==stamp and wire.tx_gap_until is None and wire.counts["zoom_reports"]==previous
 print("PASS · observed mask widths, stale, malformed, CRC, wrap, interrupted and restored commands")
+# Simulated raw data, 1Hz axes and 10Hz zoom. Both release engines run
+# this identical trial on a virtual clock, with no sockets available.
+with tempfile.TemporaryDirectory() as folder:
+    peer, sony = FakePeer(), FakeSony()
+    s=Studio(dict(args, storage=folder, marks=dict(start=0,end=4000,wide=430,tele=3800)))
+    s.c.atem=focus=Focus()
+    s.open()
+    c=s.c
+    seq=0
+    raw=2959
+    angles=[5,-1,0]
+    index=0
+    pulse=None
+    times=[]
+    def travel(count):
+        global raw, index, pulse
+        for _ in range(count):
+            index+=1
+            s.checked=time.monotonic()
+            if index%22==0:
+                packet('81090400ff', INQUIRY)
+            if index%100==0:
+                s.link.axes.add(time.monotonic(),tuple(angles))
+            if index%10==0:
+                peer.zoom(s.link.sid,raw)
+            s.tick()
+            if index%12==0:
+                s.dispatch('/status',{})
+            if getattr(s.transport,"zoom_target",None) is not None and raw!=s.transport.zoom_target:
+                raw=s.transport.zoom_target
+                times.append(time.monotonic())
+            if c.testing and c.run.state=="moving" and pulse!=c.run.sent:
+                pulse=c.run.sent
+                _,axis,sign=c.run.direction
+                angles[axis]+=sign*(10 if c.run.duration>.3 else 5)
+            time.sleep(.01)
+    try:
+        packet(TALLY_ON)
+        travel(340)
+        s.dispatch('/sony/start',{})
+        s.dispatch('/presets/1/store',{})
+        angles[:2]=[93,22]
+        raw=430
+        travel(360)
+        s.dispatch('/presets/2/store',{})
+        for number in (1,2):
+            times.clear()
+            start=time.monotonic()
+            if number==1:
+                s.dispatch('/presets/1/recall',{})
+            else:
+                packet('8101043f0201ff')
+            assert c.testing
+            for _ in range(1600):
+                travel(10)
+                if not c.testing:
+                    break
+            elapsed=time.monotonic()-start
+            gaps=[b-a for a,b in zip(times,times[1:])]
+            print('TRAVEL',number,round(elapsed,2),'seconds',c.run.leg,'axis steps',c.run.segments,
+                  'zoom runs, peak zoom interval',round(max(gaps,default=0),3),'seconds',c.reason)
+            assert c.armed and c.run.passed and not c.active
+            assert c.run.segments == 1 and max(gaps) < .065 and elapsed < 30
+            assert not focus.commands
+            travel(120)
+    finally:
+        s.close()
+
+# The installed bridge and controller use these same paths. No packets leave
+# FakePeer. Exercise both a held gesture and preemption by a queued release.
+for mode in ('zoom','stick','release','stale','stop','timeout','reverse','direct'):
+    with tempfile.TemporaryDirectory() as folder:
+        peer,sony=FakePeer(),FakeSony()
+        s=Studio(dict(args,storage=folder,marks=dict(start=0,end=4000,wide=430,tele=3800)))
+        s.c.atem=focus=Focus()
+        s.open()
+        c=s.c
+        seq=index=0
+        raw=1400
+        angles=[0,0,0]
+        pulse=None
+        wire=s.link
+        try:
+            packet(TALLY_ON)
+            advance(165)
+            s.dispatch('/sony/start',{})
+            c.expires=time.monotonic()+.01
+            s.dispatch('/status',{})
+            assert c.expires>time.monotonic()+1790
+            if mode=='direct':
+                s.dispatch('/presets/1/store',{})
+                raw=2600
+                advance(170)
+                s.dispatch('/presets/1/recall',{})
+                advance(40)
+                assert c.testing and c.run.zoom and c.owner=='zoom-test'
+            elif mode in ('stick','reverse'):
+                packet(motion)
+                advance(5)
+            else:
+                packet('8101040722ff')
+            end=wire.latest
+            base=wire.confirmed=(end-16)&65535
+            missing=(base+8)&65535
+            slot=wire.slots[missing]
+            repair=slot.repair
+            assert outer(repair)==(wire.sid,missing,5)
+            assert next(inner_frames(repair,5)).family=='02>c9 40 00/00'
+            z=Frame(0xdf,2,1,0,4,0x2f,b"\x09\x00\x03"+struct.pack("<H",raw)+bytes(10)).encode()
+            wire.socket.replies[:] = [masked(base,end,1,b'\xfc',z)]
+            if mode=='release':
+                sony.push(seq+1, bytes.fromhex("8101040700ff"))
+            if mode=='reverse':
+                sony.push(seq+1, bytes.fromhex("8101060102020103ff"))
+            if mode=='stop':
+                s.dispatch('/stop',{})
+            if mode=='stale':
+                time.sleep(.22)
+            sent=len(peer.commands)
+            s.tick()
+            if mode in ('release','stale','stop','reverse'):
+                assert not c.armed and not c.active and not wire.repairs, (mode,c.reason)
+                continue
+            assert c.armed and wire.repairs[missing][0]==1, (mode,c.reason)
+            assert wire.latest==end and len(peer.commands)==sent
+            if mode=='timeout':
+                time.sleep(.2)
+                s.tick()
+                assert not c.armed and not c.active
+                continue
+            wire.socket.replies[:] = [masked(end,end,0,b"",z,0)]
+            s.tick()
+            assert c.armed and wire.tx_gap_until is None and wire.counts['tx_gap_cleared']==1
+            assert c.active and not focus.commands
+            if mode=='direct':
+                packet('8101043f0201ff')
+                assert c.armed and not c.active and not c.testing
+        finally:
+            s.close()
+print("PASS · current zoom, stick and recall gaps, queued release, stop, reversal, deadline and no movement replay")
+
+# A missed transport ACK and a failed backup can be isolated. Sustained
+# errors must still fail closed. Test with no transmitter present.
+wire=link.RavenSession(dict(paired_udp=True))
+wire.socket=FakePeer()
+wire.opened=True
+wire.last_in=wire.last_ping=time.monotonic()
+send_ok=wire.socket.send
+def reject(data):
+    raise OSError(65, "virtual send failure")
+wire.socket.send=reject
+wire.cycle()
+time.sleep(.02)
+wire.socket.send=send_ok
+wire.cycle()
+assert wire.last_ack_failure is None and wire.counts['send_errors']==1
+def reject_backup(data):
+    wire.socket.send=reject
+    return send_ok(data)
+wire.socket.send=reject_backup
+wire.command(wire.model.heartbeat())
+assert wire.counts['backup_failed']==1 and not wire.send_fault
+time.sleep(.02)
+wire.cycle()
+time.sleep(.05)
+blocked(wire.cycle, "send failed")
+print("PASS · transient and persistent UDP send failures")

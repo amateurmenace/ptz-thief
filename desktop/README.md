@@ -1,6 +1,6 @@
 # PTZ Thief desktop
 
-The 0.7.1 preview checks RavenEye interruptions without re-arming. See the [operator recovery steps](docs/BRIDGE.md#if-something-is-missing).
+The 0.7.2 preview checks RavenEye interruptions without re-arming. See the [operator recovery steps](docs/BRIDGE.md#if-something-is-missing).
 
 [Installation](docs/INSTALL.md) · [Sony and ATEM setup](docs/CONTROLLER-ATEM.md) · [Studio](docs/BRIDGE.md) · [Companion](docs/COMPANION.md) · [Engine](docs/ENGINE.md) · [Build and test](docs/RELEASING.md)
 

@@ -1,6 +1,8 @@
 """Supervised RavenEye transport. Local journal in integrated mode only."""
 
+import errno
 import secrets, json
+from dataclasses import dataclass
 from .network import app_absent
 import time
 from collections import Counter, deque
@@ -26,6 +28,43 @@ ZOOM_FRESH = 0.250
 ZOOM_REPORT_TIMEOUT = 0.400
 ZOOM_MAX_LEAD = 160
 LINK_SILENCE = 0.450
+GAP_LIMIT = 0.195
+WINDOW_SIZE = 48
+
+
+@dataclass(frozen=True)
+class Slot:
+    sent: float
+    channel: str
+    generation: int
+    repair: bytes
+    pressure: tuple = ()
+
+
+def delivery_slot(data, now, generation):
+    """Retain a read or stop only. Never retain a movement payload for retry."""
+    sid, seq, kind = outer(data)
+    (frame,) = inner_frames(data, kind)
+    if kind != 5 or seq != u16(data, 10):
+        raise Unavailable("Invalid outgoing sequence")
+    if frame.family in ("02>c9 40 00/00", "02>e5 40 04/12"):
+        return Slot(now, "read", generation, data)
+    pressure = ()
+    if frame.family == "00>04 00 04/01" and len(frame.body) == 9:
+        pressure = (u16(frame.body, 4) - 1024, u16(frame.body, 0) - 1024)
+        if not any(pressure):
+            return Slot(now, "neutral", generation, data)
+        channel = "pan_tilt"
+    elif frame.family == "02>df 00 04/2f" and len(frame.body) == 5:
+        channel = "zoom"
+    else:
+        raise Unavailable("Unrecognized outgoing command")
+    # A replacement heartbeat occupies the missing slot without changing
+    # either live counter. The peer can then release its subsequent replies.
+    counter = Outgoing(sid, seq, u16(data, 8), data[16], data[17])
+    return Slot(
+        now, channel, generation, SessionModel(counter, frame.sequence).heartbeat(), pressure
+    )
 
 
 class ReceiveInterruption(Unavailable):
@@ -62,7 +101,14 @@ class RavenSession:
         self.zoom_trace = None
         self.ping_sequence = None
         self.last_invalid = None
-        self.tx_gap_until = None
+        self.tx_gap_until = self.gap_at = None
+        self.logged_gap = False
+        self.missing = ()
+        self.repairs = {}
+        self.slots = {}
+        self.motion_generation = 0
+        self.send_fault = None
+        self.last_ack_failure = None
         self.invalid_streak = 0
         self.last_datagram = self.timeout_detail = None
         self.heartbeat_ms = None
@@ -80,12 +126,14 @@ class RavenSession:
     def send(self, data):
         try:
             sent = self.socket.send(data)
+            if sent != len(data):
+                raise OSError(errno.EIO, "Short UDP write")
         except OSError as exc:
-            raise Unavailable(
-                "RavenEye send failed. Check the Wi-Fi connection and Local Network access for PTZ Thief."
-            ) from exc
-        if sent != len(data):
-            raise OSError("Short UDP write")
+            self.counts["send_errors"] += 1
+            code = errno.errorcode.get(exc.errno, str(exc.errno))
+            if self.counts["send_errors"] <= 3:
+                self.log("send_error", code=code, kind=data[6])
+            raise ReceiveInterruption(f"RavenEye UDP send failed ({code})") from exc
         self.counts["submitted"] += 1
 
     def connect(self):
@@ -165,6 +213,12 @@ class RavenSession:
         # Decode the entire bundle (including all CRCs) before changing ANY
         # ACK, liveness, or feedback state.
         frames = list(inner_frames(data, kind))
+        if kind == 1 and self.tx_gap_until is not None:
+            mark = u16(data, 24)
+            if newer(mark, self.confirmed) and (
+                ((mark - self.confirmed) & 65535) % 8 or newer(mark, self.latest)
+            ):
+                raise ValueError("Invalid cumulative ACK during repair")
         if kind == 1 and u16(data, 28):
             base, end = u16(data, 24), u16(data, 26)
             if newer(self.confirmed, base):
@@ -174,8 +228,19 @@ class RavenSession:
             if pending >= 32768 or pending % 8 or ((end - base) & 65535) > pending:
                 raise ValueError("ACK mask outside submitted window")
             self.counts["extended_bundles"] += 1
-            if self.tx_gap_until is None or newer(end, self.tx_gap_until):
-                self.tx_gap_until = end
+            if self.tx_gap_until is not None and newer(self.tx_gap_until, end):
+                self.counts["stale_ack_mask"] += 1
+                return
+            if self.tx_gap_until is None:
+                self.gap_at = now
+                self.logged_gap = False
+                self.repairs.clear()
+            self.tx_gap_until = end
+            self.missing = tuple(
+                (base + 8 * (i + 1)) & 65535
+                for i in range(u16(data, 28))
+                if (data[32 + i // 4] >> (2 * (i % 4))) & 3 == 0
+            )
         if kind == 3:
             if newer(seq, self.received):
                 if (seq - self.received) & 65535 != 8:
@@ -186,8 +251,18 @@ class RavenSession:
             self.confirmed = u16(data, 24)
             self.model.channel.ack = self.confirmed
             if self.tx_gap_until is not None and not newer(self.tx_gap_until, self.confirmed):
-                self.tx_gap_until = None
                 self.counts["tx_gap_cleared"] += 1
+                self.log(
+                    "gap_cleared",
+                    slots=len(self.repairs),
+                    elapsed_ms=round((now - self.gap_at) * 1000),
+                )
+                self.tx_gap_until = self.gap_at = None
+                self.repairs.clear()
+                self.missing = ()
+            for key in tuple(self.slots):
+                if not newer(key, self.confirmed):
+                    del self.slots[key]
         if self.last_in and now - self.last_in > 0.140:
             self.last_burst = now
         self.invalid_streak = 0
@@ -220,14 +295,131 @@ class RavenSession:
         if not self.opened:
             raise Unavailable("Session not established")
         sent_at = time.monotonic()
-        self.send(data)
-        self.latest = u16(data, 4)
-        # One immediate identical copy for Studio's sequenced UDP stream.
-        # Same transport and inner counters. No pending queue, timers, or
-        # retries of earlier motion, and no duplication of the 100 Hz ACKs.
-        if self.cfg.get("paired_udp") and time.monotonic() - sent_at < 0.002:
+        paired = self.cfg.get("paired_udp")
+        slot = delivery_slot(data, sent_at, self.motion_generation) if paired else None
+        try:
             self.send(data)
-            self.counts["paired_submissions"] += 1
+        except ReceiveInterruption as exc:
+            if not paired or time.monotonic() - sent_at >= 0.002:
+                self.send_fault = str(exc)
+                raise
+            # Same logical submission, no delayed movement retry.
+            try:
+                self.send(data)
+            except ReceiveInterruption:
+                self.send_fault = str(exc)
+                raise
+            self.counts["first_copy_failed"] += 1
+            paired = False
+        self.latest = u16(data, 4)
+        if slot:
+            if len(self.slots) >= WINDOW_SIZE:
+                del self.slots[next(iter(self.slots))]
+            self.slots[self.latest] = slot
+        if paired and time.monotonic() - sent_at < 0.002:
+            try:
+                self.send(data)
+                self.counts["paired_submissions"] += 1
+            except ReceiveInterruption:
+                self.counts["backup_failed"] += 1
+
+    def repair(self, c=None):
+        """Only after processing queued Sony releases. Never fill an unsafe window."""
+        if self.tx_gap_until is None:
+            return
+        now = time.monotonic()
+        width = (self.latest - self.confirmed) & 65535
+        if (
+            not self.missing
+            or not self.cfg.get("paired_udp")
+            or not width
+            or width % 8
+            or width > WINDOW_SIZE * 8
+            or now - self.gap_at >= GAP_LIMIT
+            or self.send_fault
+        ):
+            raise ReceiveInterruption("RavenEye reported missing commands")
+        direct_zoom = bool(
+            c
+            and c.testing
+            and c.run.kind == "direct"
+            and c.run.zoom
+            and c.run.zoom.state == "moving"
+            and c.owner == "zoom-test"
+            and c.run.until - now > 0.20
+            and not c.run.check(c)
+        )
+        if c and c.testing and not direct_zoom:
+            raise ReceiveInterruption("RavenEye gap during automatic movement")
+        # After a confirmed read-only repair wait for the peer's next ACK.
+        # Do not re-send a repair without checking the operator again.
+        candidates = [
+            seq
+            for seq in self.missing
+            if seq not in self.repairs
+            or (self.repairs[seq][0] < 2 and now - self.repairs[seq][1] >= 0.024)
+        ]
+        if not candidates:
+            return
+        # Even a read can release newer frames buffered at the receiver.
+        # Check every outstanding slot, including those newer than its mask.
+        for offset in range(8, width + 1, 8):
+            seq = (self.confirmed + offset) & 65535
+            slot = self.slots.get(seq)
+            if slot is None or not 0 <= now - slot.sent < LINK_SILENCE:
+                raise ReceiveInterruption("RavenEye command window expired")
+            if slot.channel in ("read", "neutral"):
+                continue
+            if (
+                not c
+                or not c.armed
+                or (not direct_zoom and c.owner != "sony")
+                or (direct_zoom and slot.channel != "zoom")
+                or slot.generation != self.motion_generation
+                or slot.channel not in c.active
+                or (not direct_zoom and slot.channel not in c.held)
+                or c.interlock
+                or now >= c.active[slot.channel].deadline
+                or now - slot.sent >= 0.215
+            ):
+                raise ReceiveInterruption("RavenEye gap after motion changed")
+            if slot.channel == "zoom":
+                if (
+                    c.raven.zoom_direction is None
+                    or now >= c.raven.zoom_deadline
+                    or (
+                        not direct_zoom
+                        and (c.zoom_previous is None or now - c.zoom_previous > 0.25)
+                    )
+                    or now - self.last_zoom > ZOOM_FRESH
+                ):
+                    raise ReceiveInterruption("Zoom stopped during RavenEye gap")
+            elif (
+                not c.raven.stick
+                or c.pan_quiet
+                or c.pan_sample is None
+                or now - c.pan_sample > 0.25
+                or any(
+                    x and (x * y <= 0 or abs(x) > abs(y))
+                    for x, y in zip(slot.pressure, c.raven.stick)
+                )
+            ):
+                raise ReceiveInterruption("Joystick changed during RavenEye gap")
+        for seq in candidates:
+            count, _ = self.repairs.get(seq, (0, None))
+            if time.monotonic() - now > 0.005:
+                raise ReceiveInterruption("RavenEye repair delayed")
+            self.send(self.slots[seq].repair)
+            self.repairs[seq] = (count + 1, now)
+            self.counts["gap_reads_or_stops"] += 1
+        if self.repairs and not self.logged_gap:
+            self.logged_gap = True
+            self.log(
+                "gap_repair",
+                missing=len(self.missing),
+                pending=width // 8,
+                channels=[self.slots[k].channel for k in self.missing],
+            )
 
     def request_reports(self):
         if not self.opened or self.position_sequence is not None:
@@ -237,7 +429,7 @@ class RavenSession:
         self.command(self.model.position_reports())
         self.counts["report_requests"] += 1
 
-    def cycle(self):
+    def cycle(self, *, defer_repair=False):
         previous = self.last_in
         rejected = self.invalid_streak
         self.poll()
@@ -246,8 +438,8 @@ class RavenSession:
             raise Unavailable("RavenEye session closed")
         if self.counts["rx_gap"]:
             raise Unavailable("RavenEye reply sequence gap")
-        if self.tx_gap_until is not None:
-            raise ReceiveInterruption("RavenEye reported missing commands")
+        if self.send_fault:
+            raise ReceiveInterruption(self.send_fault)
         if now - previous > LINK_SILENCE:
             age = round(1000 * (now - previous))
             rejected = max(rejected, self.invalid_streak)
@@ -262,8 +454,19 @@ class RavenSession:
             cause = f", {rejected} rejected" if rejected else ""
             raise RavenSilence(f"RavenEye receive timeout ({age} ms{cause})")
         if now - self.last_ack >= 0.010:
-            self.send(ack(self.sid, self.seed, self.received, self.confirmed, self.latest))
+            try:
+                self.send(ack(self.sid, self.seed, self.received, self.confirmed, self.latest))
+                self.last_ack_failure = None
+            except ReceiveInterruption:
+                if self.last_ack_failure is None:
+                    self.last_ack_failure = now
+                if not self.cfg.get("paired_udp") or now - self.last_ack_failure >= 0.040:
+                    raise
             self.last_ack = now
+        if self.tx_gap_until is not None:
+            if not defer_repair:
+                self.repair()
+            return
         if now - self.last_ping >= 0.50:
             if self.ping_sequence is not None:
                 raise ReceiveInterruption("RavenEye heartbeat overdue")
@@ -323,6 +526,7 @@ class RavenSession:
         raise Unavailable("No stable recent zoom reports. No target sent.")
 
     def close(self):
+        self.slots.clear()
         if self.socket:
             self.socket.close()
             self.socket = None
@@ -585,7 +789,7 @@ class JogTransport:
         )
 
     def _advance_zoom(self, now):
-        if self.zoom_direction is None:
+        if self.zoom_direction is None or self.link.tx_gap_until is not None:
             return
         if now >= self.zoom_deadline:
             self.zoom_direction = None
@@ -681,6 +885,8 @@ class JogTransport:
         )
 
     def pulse(self):
+        if self.link.tx_gap_until is not None:
+            return
         if self.neutral_due is not None and time.monotonic() >= self.neutral_due:
             due, self.neutral_due = self.neutral_due, None
             if self.ready and self.stick is None and time.monotonic() - due < 0.1:
@@ -697,6 +903,7 @@ class JogTransport:
             self.next_send = time.monotonic() + 0.066
 
     def stop(self, channel):
+        self.link.motion_generation += 1
         if channel == "pan_tilt" and self.stick is not None:
             manual = self.combined and self.stick_deadline is None
             self.stick = None

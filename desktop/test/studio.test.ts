@@ -8,10 +8,10 @@ import { Studio } from '../src/host/studio.ts'
 import { fixture } from './studio-fixture.ts'
 import { type Command, validLimits, blocked } from '../src/core/studio.ts'
 import { statusSchema } from '../src/core/status.ts'
-async function harness(t: TestContext) {
+async function harness(t: TestContext, persistent = false) {
   const s = fixture()
   const sent: { path: string; data: any }[] = []
-  const opts = { focus: true, media: 'ok', slow: 0, retired: false, missing: false }
+  const opts = { visible: true, focus: true, media: 'ok', slow: 0, retired: false, missing: false }
   const jpeg = Buffer.from('ffd8ff00112233445566ffd9', 'hex')
   const server = createServer(async (req, res) => {
     assert.equal(req.headers.origin, 'http://' + req.headers.host)
@@ -88,7 +88,12 @@ async function harness(t: TestContext) {
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  const link = new Studio((server.address() as AddressInfo).port, () => opts.focus)
+  const link = new Studio(
+    (server.address() as AddressInfo).port,
+    () => opts.focus,
+    undefined,
+    persistent ? () => opts.visible : undefined,
+  )
   t.after(async () => {
     await link.close()
     server.closeAllConnections()
@@ -123,6 +128,25 @@ test('only fresh local JPEGs for available slots, no redirects, oversize, stale 
   for (opts.media of ['redirect', 'stale', 'oversize', 'broken', 'missing'])
     assert.equal(await link.picture('live'), null)
   assert.deepEqual(sent, [])
+})
+test('visible Sony operation survives window blur but stops on hide', async (t) => {
+  const { s, link, sent, opts, act } = await harness(t, true)
+  assert.deepEqual(await act({ kind: 'arm' }), {})
+  opts.focus = false
+  await link.blur()
+  for (let i = 0; i < 6; i++) {
+    await link.beat()
+    await link.status()
+    await wait(120)
+  }
+  assert(s.armed)
+  opts.visible = false
+  await link.blur()
+  assert(!s.armed)
+  assert.deepEqual(
+    sent.map((v) => v.path),
+    ['/sony/start', '/stop'],
+  )
 })
 test('attaching to an armed operator never stops, arms or writes on focus loss or close', async (t) => {
   const { s, link, sent, opts, act } = await harness(t)

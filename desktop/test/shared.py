@@ -30,6 +30,8 @@ class VirtualLink:
     def __init__(self, cfg=None):
         self.model = SessionModel(Outgoing(1,8,0,1),0)
         self.moved = False
+        self.motion_generation = 0
+        self.tx_gap_until = None
         self.last = None
 
     def connect(self):
@@ -41,7 +43,7 @@ class VirtualLink:
     def log(self, *args, **kwargs):
         pass
 
-    def cycle(self):
+    def cycle(self, *, defer_repair=False):
         pass
 
     def summary(self):

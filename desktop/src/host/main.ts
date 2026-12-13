@@ -300,7 +300,12 @@ function register() {
         zoomChecked: true,
       })
       if (!active()) return 'Window inactive. Studio stopped.'
-      studio = new Studio(port, active, pipe)
+      studio = new Studio(
+        port,
+        active,
+        pipe,
+        () => !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
+      )
       pipe = undefined
       return ''
     } catch (e) {
@@ -663,6 +668,7 @@ async function launch() {
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
+      backgroundThrottling: false,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -676,8 +682,13 @@ async function launch() {
   win.webContents.on('will-attach-webview', (event) => event.preventDefault())
   win.on('blur', () => {
     engine?.stop()
-    void studio?.interrupt()
+    void studio?.blur()
   })
+  const stopHidden = () => {
+    void studio?.interrupt('Control window hidden. Verify the stop.')
+  }
+  win.on('hide', stopHidden)
+  win.on('minimize', stopHidden)
   win.webContents.on('before-input-event', (_event, key) => {
     if (key.type === 'keyDown' && key.key === 'Escape') {
       engine?.stop()

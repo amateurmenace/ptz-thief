@@ -225,16 +225,23 @@ export class Studio {
     private port: number,
     private foreground: () => boolean,
     private embedded?: Embedded,
+    private visible: () => boolean = foreground,
   ) {
     if (!Number.isInteger(port) || port <= 0 || port > 65535) throw Error('Invalid local port')
     this.timer = setInterval(() => {
       if (
         this.owned &&
-        (!this.foreground() || Date.now() - this.lastBeat > 550 || Date.now() - this.at > 1250)
+        (!this.supervised() || Date.now() - this.lastBeat > 550 || Date.now() - this.at > 1250)
       )
         void this.interrupt('Control window or status lost. Check the rig before rearming.')
     }, 90)
     this.timer.unref()
+  }
+  private supervised() {
+    return this.key || this.starting ? this.foreground() : this.visible()
+  }
+  blur() {
+    if (!this.supervised()) return this.interrupt('Window supervision lost. Verify the stop.')
   }
   private reset() {
     this.owned = false
@@ -393,7 +400,7 @@ export class Studio {
   // Heartbeats originate only in the visible renderer. A hung renderer may
   // never keep a self-test alive. Keys do not cross the preload boundary.
   async beat() {
-    if (this.ended || !this.foreground()) return
+    if (this.ended || !this.supervised()) return
     this.lastBeat = Date.now()
     if (!this.key || this.pulse || !this.owned) return
     const token = this.key
