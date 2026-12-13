@@ -319,7 +319,80 @@ class Segment(LensLeg):
         )
 
 
-class VisualRun(ShortAxes):
+class PositionRun(ShortAxes):
+    """Bounded position legs shared by numeric recall and picture verification."""
+
+    def window(self, link, pose):
+        if self.state == "waiting":
+            return (
+                None if within((*pose, link.zoom_raw), self.after) else "Camera moved while waiting"
+            )
+        for i in (0, 1):
+            lo, hi = sorted([self.start_pose[i], self.target[i]])
+            if not lo - 6 <= pose[i] <= hi + 6:
+                return "Outside the preset path"
+        if not self.zoom and abs(link.zoom_raw - self.after[3]) > 3:
+            return "Unexpected zoom motion"
+        if self.zoom:
+            if not within(pose, self.after[:3]):
+                return "Position changed while zooming"
+            if not self.zoom.plan["wide"] - 6 <= link.zoom_raw <= self.zoom.plan["tele"] + 6:
+                return "Zoom outside the active segment"
+        if self.state in ("moving", "settling"):
+            axis = self.direction[1]
+            if (
+                abs(pose[axis] - self.before[axis]) > 12
+                or abs(pose[1 - axis] - self.before[1 - axis]) > 3
+            ):
+                return "Unexpected axis movement"
+        return None
+
+    def keepalive(self, c, key):
+        super().keepalive(c, key)
+        if self.zoom:
+            self.zoom.until = self.until
+            if self.zoom.state == "moving":
+                c.raven.zoom_deadline = min(self.until, c.active["zoom"].deadline)
+
+    def begin(self, c, pose):
+        # Widen first, tighten last. Every segment has its own feedback check.
+        delta = displacement(pose, self.target)
+        axis = max((0, 1), key=lambda i: abs(delta[i]))
+        axes_done = abs(delta[axis]) <= AXIS_ERROR
+        if delta[3] < -TOLERANCE or (axes_done and delta[3] > TOLERANCE):
+            if self.segments >= 8:
+                c.disarm("Zoom segment limit")
+                return
+            self.segments += 1
+            self.zoom = Segment(c, pose, self.target[3])
+            self.zoom.until = self.until
+            self.state = "zoom"
+            self.goal = "wide" if delta[3] < 0 else "tele"
+            self.after = pose
+            self.zoom.begin_leg(c)
+            if self.running and c.raven.zoom_mark == self.zoom.goal:
+                c.raven.zoom_feedback_hold = True
+            return
+        if axes_done:
+            self.state = "picture"
+            self.after = pose
+            self.ended = c.clock()
+            self.goal = "picture"
+            return
+        sign = 1 if delta[axis] > 0 else -1
+        predicted = [abs(delta[axis] - v[axis]) for v in self.responses[axis, sign]]
+        if (
+            self.leg >= MAX_LEG_STEPS
+            or sign * (self.target[axis] - self.start_pose[axis]) <= 0
+            or max(predicted) > abs(delta[axis])
+        ):
+            c.disarm("No measured short step fits the remaining distance")
+            return
+        self.direction = next(d for d in DIRECTIONS[:4] if d[1:] == (axis, sign))
+        self.pulse_axis(c, pose, self.direction)
+
+
+class VisualRun(PositionRun):
     kind = "visual"
     log_prefix = "visual_axis"
 
@@ -402,75 +475,6 @@ class VisualRun(ShortAxes):
         if self.book != c.presets.shots:
             return "Preset book changed"
         return super().check(c) or (self.zoom.check(c) if self.zoom else None)
-
-    def window(self, link, pose):
-        if self.state == "waiting":
-            return (
-                None if within((*pose, link.zoom_raw), self.after) else "Camera moved while waiting"
-            )
-        for i in (0, 1):
-            lo, hi = sorted([self.start_pose[i], self.target[i]])
-            if not lo - 6 <= pose[i] <= hi + 6:
-                return "Outside the preset path"
-        if not self.zoom and abs(link.zoom_raw - self.after[3]) > 3:
-            return "Unexpected zoom motion"
-        if self.zoom:
-            if not within(pose, self.after[:3]):
-                return "Position changed while zooming"
-            if not self.zoom.plan["wide"] - 6 <= link.zoom_raw <= self.zoom.plan["tele"] + 6:
-                return "Zoom outside the active segment"
-        if self.state in ("moving", "settling"):
-            axis = self.direction[1]
-            if (
-                abs(pose[axis] - self.before[axis]) > 12
-                or abs(pose[1 - axis] - self.before[1 - axis]) > 3
-            ):
-                return "Unexpected axis movement"
-        return None
-
-    def keepalive(self, c, key):
-        super().keepalive(c, key)
-        if self.zoom:
-            self.zoom.until = self.until
-            if self.zoom.state == "moving":
-                c.raven.zoom_deadline = min(self.until, c.active["zoom"].deadline)
-
-    def begin(self, c, pose):
-        # Widen first, tighten last. Every segment has its own feedback check.
-        delta = displacement(pose, self.target)
-        axis = max((0, 1), key=lambda i: abs(delta[i]))
-        axes_done = abs(delta[axis]) <= AXIS_ERROR
-        if delta[3] < -TOLERANCE or (axes_done and delta[3] > TOLERANCE):
-            if self.segments >= 8:
-                c.disarm("Zoom segment limit")
-                return
-            self.segments += 1
-            self.zoom = Segment(c, pose, self.target[3])
-            self.zoom.until = self.until
-            self.state = "zoom"
-            self.goal = "wide" if delta[3] < 0 else "tele"
-            self.after = pose
-            self.zoom.begin_leg(c)
-            if self.running and c.raven.zoom_mark == self.zoom.goal:
-                c.raven.zoom_feedback_hold = True
-            return
-        if axes_done:
-            self.state = "picture"
-            self.after = pose
-            self.ended = c.clock()
-            self.goal = "picture"
-            return
-        sign = 1 if delta[axis] > 0 else -1
-        predicted = [abs(delta[axis] - v[axis]) for v in self.responses[axis, sign]]
-        if (
-            self.leg >= MAX_LEG_STEPS
-            or sign * (self.target[axis] - self.start_pose[axis]) <= 0
-            or max(predicted) > abs(delta[axis])
-        ):
-            c.disarm("No measured short step fits the remaining distance")
-            return
-        self.direction = next(d for d in DIRECTIONS[:4] if d[1:] == (axis, sign))
-        self.pulse_axis(c, pose, self.direction)
 
     def evaluate(self, c, pose):
         delta, _, travel = self.measure(c, pose, self.direction)

@@ -12,7 +12,6 @@ const api: API = {
   cancelInstall: () => call('cancelInstall'),
   vendor: (which) => call('vendor', which),
   lab: (input) => call('lab', input),
-  attach: () => call('attach'),
   detach: () => call('detach'),
   studioStatus: () => call('studioStatus'),
   studioAction: (input) => call('studioAction', input),

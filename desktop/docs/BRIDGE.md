@@ -2,31 +2,34 @@
 
 The bridge ships inside PTZ Thief. Use one session at a time. Keep the rig off air and stay within reach of a physical stop during checks.
 
-## Inspect without moving
+## Connect and check
 
-1. Choose **Control → Setup check**. Follow [Sony and ATEM setup](CONTROLLER-ATEM.md) and [Installation](INSTALL.md) to save your rig and measured range. Select **Start built-in bridge** and review the handoff. Studio opens disarmed. For an already running external service, use **Connect to running bridge** instead.
-2. Check **Sony 01-05**, the controller’s group and camera, RavenEye, the selected Sony input and the ATEM path. **Stop bridge** affects the connected rig. **Disconnect** shuts down the built-in engine. It leaves a separate operator’s external service running.
-3. For a picture on Mac, confirm Camera 6 is routed to ATEM Thunderbolt Out. Choose **Connect picture** while disarmed with controls released. The frame helper verifies the device and output. **Disconnect picture** clears temporary references. Windows lacks this capture helper.
-4. Check the **Presets** tab. Choose a thumbnail to select it locally. **Guide** asks the bridge for the difference from the saved position. Check the raw pan, tilt and zoom offsets. It does not initiate motion. For status alone, use the separate **Monitor** tab.
+1. For a new computer, use **Control → Guided setup**. Follow [Sony and ATEM setup](CONTROLLER-ATEM.md) and [Installation](INSTALL.md) to save the rig and measured range. Keep Sony 01-05 independent of ATEM HDMI 6.
+2. Close Ronin at handoff. Choose **Control → Connect**. The app checks the local service, joins a matching bridge or starts its own with controls off. A busy or incompatible port blocks startup. An existing operator keeps control.
+3. In **Connections**, check Sony, the relay or direct port, RavenEye, zoom, ATEM focus and picture separately. Select group 1, camera 5 and confirm yellow. The Sony signal disclosure shows route details, elapsed time, idle power polls and rejected inquiries. A reply sent locally cannot establish which lamp lit on the controller.
+4. On Mac the built-in bridge tries **ATEM Thunderbolt** automatically. Confirm the ATEM output shows Camera 6. Otherwise select **Webcam / ATEM USB** above the picture, then your video device. Allow camera access when prompted. The app remembers this choice. Verify the actual picture yourself. Webcam images cannot qualify a camera route or visual check.
+5. Connecting never arms. **Stop & disarm** affects the connected rig. **Disconnect** shuts down the built-in engine and leaves a separately managed bridge running. For status alone choose **Monitor**.
 
 ## Supervised control
 
 Only take control after the current operator hands over the rig. Keep the camera path clear, watch the rig in person and keep an independent physical stop within reach. A lost network, stalled computer or previously delivered command can prevent a software stop.
 
-- With camera 5 yellow, center all controls, wait for current feedback and choose **Arm Sony**. Read the confirmation. The physical controller drives pan, tilt and the DJI motor on the zoom ring. Electronic focus uses ATEM HDMI 6. Press **O.P.A.F. on the Sony** for one-push AF if available. An SDK acknowledgement confirms receipt only. Verify the image yourself.
+- With camera 5 yellow, center all controls, wait for current feedback and choose **Arm controls**. Read the confirmation. The physical controller drives pan, tilt and the DJI motor on the zoom ring. Electronic focus uses ATEM HDMI 6. Press **O.P.A.F. on the Sony** for one-push AF if available. An SDK acknowledgement confirms receipt only. Verify the image yourself.
 - Watch the arm timer, release prompts, raw readings, zoom target and focus receipt. Stop before switching cameras. For unexpected motion use the physical stop immediately. Leave the rig disarmed until inspected.
-- **Stop bridge** requests a stop and disarm. Escape, focus loss, closing the window or disconnecting also request Stop for a session started here. Switching apps during verification ends the supervised check. Always confirm the physical stop. An app crash may prevent a request reaching the bridge.
+- **Stop & disarm** requests a stop and disarm. Escape, focus loss, closing the window or disconnecting also request Stop for a session started here. Switching apps during verification ends the supervised check. Always confirm the physical stop. An app crash may prevent a request reaching the bridge.
 - **Response** offers independent curves and ramps. Choose **Firm stop on all three** for pan, tilt and the focus knob. Choose **Save response to bridge** while stopped. Connecting never changes saved settings.
 - **Zoom** shows the measured mounting and working limits. Frame each end, let go and wait for steady feedback before setting a mark. Stop before saving. Keep the current reading in the working interval and preserve the measured direction. Optionally name a range. Saving changes bridge settings and may invalidate previous references. Check the same mounting and lens after a change. Desktop **Lens marks** stores a separate local profile.
 - When a compatible saved zoom mark is available, **Manual zoom stops** sets a temporary limit for a supervised lever gesture. Follow the indicated direction and release when stopped. This is a zoom-only check.
 
-## Save, verify and recall
+## Store and recall a shot
 
-1. For snapshots, connect the picture before arming. If position readings are missing, use **Checks → Request position readings** while stopped and steady if offered. Wait for pan, tilt and zoom readings.
-2. Turn off DIRECT RECALL on the Sony. With controls armed, frame the shot and release the controls. Choose a number from 1 to 100, then **Store**. Confirm before overwriting. The physical Sony STORE button also works. Remain still while the bridge checks the image.
-3. A saved position can exist without a snapshot. A **Snapshot** is a disk image tied to the exact shot. A **Reference** is a picture the current session can check for recall. A saved thumbnail alone cannot authorize motion. Verify the new picture and the bridge result after STORE.
-4. For a supervised check of the saved pair, stop manual operation and follow the off-air procedure below. The **Checks** tab also offers separate tests of pan and tilt, short steps, zoom repeatability and position recall. These tests can move the rig automatically.
-5. **Start Sony recall** is a separate action. When the bridge reports current references and valid measurements, stop manual operation and confirm clearance. With the window active, select one of the indicated reference numbers on the Sony and press **RECALL**. Watch the rig. Review picture matches, correlation and position offsets after each stop. A mismatch requires inspection. Ordinary joystick mode offers a guide only.
+1. With **Arm controls** confirmed, leave DIRECT RECALL off. Frame, release and wait for the position to settle. Enter a preset number on the Sony and hold STORE, or choose **Presets** under the shot strip, enter 1–100 and choose **Store**. **Replace** overwrites a shot after confirmation.
+2. With controls off a thumbnail selects a shot for editing. **Guide** shows manual offsets. With controls armed a thumbnail **moves the camera**. Alternatively turn DIRECT RECALL on and press a saved number on the Sony. A separate picture training run is unnecessary for the built-in bridge. A legacy bridge may offer only a guide or require its own verified picture session.
+3. Check every path and maintain the same lens, base and position reference. Stop if they change. Pan/tilt moves use short steps with pauses for fresh measurements. Widening runs first and tightening last. The endpoint check uses raw position, including zoom. It cannot confirm framing, focus or lighting. No saved shot drives lens focus. Large moves outside the measured envelope are refused. Frame closer manually and retry.
+4. Use **Stop & disarm** or Esc to cancel. Another shot does not queue. A conflicting input, loss of supervision or a position error stops recall. Verify the physical stop. Never leave the rig unattended.
+5. Controls can remain armed for 30 minutes in the foreground. When idle, the bridge tolerates a quiet Sony for up to 60 seconds. After a two-second pause it needs a new status inquiry before a drive can start. A held drive, recall or lost hardware link has separate short deadlines. The bridge records stop reasons locally. Switching apps still ends control.
+
+A stable Thunderbolt frame can supply a local thumbnail. Webcam snapshots stay in the app profile and cannot authorize motion. If there is no image, the saved position remains useful. A shot from an older session requires your confirmation at arm that the same reference still holds. Save shots again if in doubt.
 
 ## Requested transition time
 
@@ -38,10 +41,10 @@ This setting is stored separately from framing and survives another STORE. Savin
 
 **This check moves the camera automatically.** Allow up to eight minutes. Confirm Camera 6 on the live picture, both saved positions, an unobstructed path and steady readings. Leave camera 5 yellow and release all Sony controls. Stay at the rig.
 
-1. While disarmed, choose **Presets → Check presets 1 and 2**. Review the movement sequence. **Cancel** dismisses the confirmation without starting anything. Choose **Rig clear · Start** only when ready.
+1. While disarmed, choose **Checks → Check presets 1 and 2** when offered. Review the movement sequence. **Cancel** dismisses the confirmation without starting anything. Choose **Rig clear · Start** only when ready.
 2. Watch **Short steps**. If the current pan and tilt response is unknown, the camera takes eight short steps. If the bridge already has measurements, the display shows **Measured** and the check goes straight to the four visits.
 3. The first visits to 1 and 2 replace the temporary **References**. On the next visits, look for **Matched** beside each shot under **Verified returns**. Read the bridge result. **Checks** shows detailed offsets and picture comparisons. A single match or new thumbnail is insufficient to verify the pair.
-4. **Cancel check**, **Stop bridge** or **Esc** requests a stop. Leaving Presets, hiding the app, switching windows or losing the bridge interrupts supervision. Verify the physical stop immediately. Returning to the app never resumes a check. If the check ended early, inspect the rig and review the reason before deciding whether to start again.
+4. **Cancel check**, **Stop & disarm** or **Esc** requests a stop. Changing settings tabs, hiding the app, switching windows or losing the bridge interrupts supervision. Verify the physical stop immediately. Returning to the app never resumes a check. If the check ended early, inspect the rig and review the reason before deciding whether to start again.
 
 After a successful check, verify that both current references are still present. A previous result describes the last run. It does not establish that a new session or changed shot is ready. The check never starts a Sony recall session automatically.
 

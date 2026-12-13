@@ -10,7 +10,8 @@ from .raveneye import SONY_AXIS_MAX
 from .stick import STOP_LEVEL, QuickStop
 
 FRAMING_CURVES = frozenset(STOP_LEVEL) | {"framing"}
-SESSION_SECONDS = 300
+SESSION_SECONDS = 1800
+IDLE_SILENCE = 60.0
 # The Sony is typically sending about seven updates per second. Each active
 # axis needs its own forward-sequence refresh. No timer replays focus writes.
 # A changing stick typically updates every 140 ms. A settled stick can
@@ -232,6 +233,7 @@ class SonyControl(Coordinator):
         if getattr(self.atem, "pending", None) is not None:
             raise Unavailable("A focus step is still pending")
         super().arm()
+        self.await_poll = False
         self.arm_ms = time.time_ns() // 1_000_000
         self.expires = now + SESSION_SECONDS
         self.steps = dict.fromkeys(CHANNELS, 0)
@@ -253,31 +255,37 @@ class SonyControl(Coordinator):
         )
 
     def received_sony(self, memory):
-        # The first packet after the measured pause must be the matching
-        # preset speed command. A late motion packet can never renew the lease.
+        # A missing speed packet after STORE is harmless at rest. A late
+        # command must not start motion until a fresh inquiry has arrived.
         now = self.clock()
-        if self.store_wait:
-            if (
-                self.armed
-                and self.sony_seen is not None
-                and now - self.sony_seen > SILENCE
-                and (
-                    not self.waiting_for_speed(now)
-                    or not memory
-                    or memory[:2] != ("speed", self.store_wait[0])
-                )
-            ):
-                self.disarm("Unexpected packet after STORE")
-            self.store_wait = None
+        if (
+            self.armed
+            and not self.active
+            and not self.testing
+            and self.sony_seen is not None
+            and now - self.sony_seen > SILENCE
+        ):
+            self.await_poll = True
+        self.store_wait = None
 
     def tick(self):
         now = self.clock()
         if self.armed:
+            if self.store_wait and now >= self.store_wait[1] and not self.active:
+                self.store_wait = None
+                self.await_poll = True
             if self.expires is None or now >= self.expires:
-                self.disarm("Session ended")
+                self.disarm("30-minute session ended. Check the rig and arm again")
             elif (
                 self.sony_seen is None
-                or now - self.sony_seen > (ZOOM_SILENCE if "zoom" in self.active else SILENCE)
+                or now - self.sony_seen
+                > (
+                    ZOOM_SILENCE
+                    if "zoom" in self.active
+                    else SILENCE
+                    if self.active or self.testing or self.held or self.interlock
+                    else IDLE_SILENCE
+                )
                 and not self.waiting_for_speed(now)
             ):
                 self.disarm("Controller silent")
@@ -327,6 +335,14 @@ class SonyControl(Coordinator):
             sony_release = False
         if channel is None:
             self.armed = False
+            self.prior_ok = False
+            if completed and completed.kind == "direct":
+                self.presets.message = f"Preset {completed.number} stopped · {reason}"
+            if self.arm_ms is not None and hasattr(self.raven, "link"):
+                try:
+                    self.raven.link.log("controls_stopped", reason=reason)
+                except OSError:
+                    pass
             self.expires = self.arm_ms = None
             self.store_wait = None
             self.zoom_stop = None
@@ -411,7 +427,11 @@ class SonyControl(Coordinator):
 
     def one_push(self):
         if self.testing:
-            self.disarm("Sony input during automated test")
+            self.disarm(
+                "Sony input interrupted recall"
+                if self.run.kind == "direct"
+                else "Sony input during automated test"
+            )
             raise Unavailable(self.reason)
         self.tick()
         now = self.clock()
@@ -563,7 +583,8 @@ class SonyControl(Coordinator):
         if self.testing:
             self.disarm("Sony sequence gap during automated test")
         if self.store_wait:
-            self.disarm("Sony sequence gap after STORE")
+            self.store_wait = None
+            self.await_poll = True
         self.limit_direction = None
         self.previous_focus = None
         if self.pan_held or self.pan_quiet:
@@ -659,7 +680,7 @@ class SonyControl(Coordinator):
                 "run": self.reports["axes"].status() if "axes" in self.reports else None,
             }
             state["disabled"].remove("presets")
-            if not state["presets"]["recall_available"]:
+            if not (state["presets"]["recall_available"] or state["presets"]["direct_supported"]):
                 state["disabled"].append("automatic preset recall")
         state["sony_control"] = {
             "tuning": self.tuning.copy() if self.presets is not None else None,

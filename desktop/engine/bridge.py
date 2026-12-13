@@ -29,8 +29,7 @@ class Studio(Session):
         super().__init__(dict(data, mode="joystick"))
         cfg = self.cfg
         if (
-            (cfg.get("sony_group"), cfg.get("sony_slot"), cfg.get("atem_input"))
-            != (1, 5, 6)
+            (cfg.get("sony_group"), cfg.get("sony_slot"), cfg.get("atem_input")) != (1, 5, 6)
             or not data.get("marks")
             or data.get("baseline") is not True
             or set(cfg["routes"]) != {"sony", "raveneye", "atem"}
@@ -48,16 +47,12 @@ class Studio(Session):
             self.lens.confirm(*lens["mount_range"])
             self.lens.confirm(lens["wide"], lens["tele"])
         current = self.lens.status()
-        if (
-            current["mount_range"] != lens["mount_range"]
-            or current["lens"] != lens["lens"]
-        ):
+        if current["mount_range"] != lens["mount_range"] or current["lens"] != lens["lens"]:
             raise Unavailable("Lens mounting changed. Use a new rig profile.")
         self.c = c = SonyControl(cfg)
+        c.live_recall = True
         c.presets = Presets(folder / "sony-presets.json", data["identity"])
-        c.tuning.update(
-            pan_curve="firm_stop", tilt_curve="firm_stop", focus_response="firm_stop"
-        )
+        c.tuning.update(pan_curve="firm_stop", tilt_curve="firm_stop", focus_response="firm_stop")
         self.drive = folder / "drive.json"
         if self.drive.exists():
             self.tune(json.loads(self.drive.read_text()), save=False)
@@ -70,8 +65,7 @@ class Studio(Session):
             or not all(settings[k] in curves for k in ("pan_curve", "tilt_curve"))
             or settings["focus_response"] not in ("standard", "firm_stop")
             or not all(
-                type(settings[k]) is int and 0 <= settings[k] <= 600
-                for k in ("rise_ms", "fall_ms")
+                type(settings[k]) is int and 0 <= settings[k] <= 600 for k in ("rise_ms", "fall_ms")
             )
         ):
             raise Unavailable("Invalid control settings.")
@@ -103,8 +97,7 @@ class Studio(Session):
         if not c.atem.ready:
             raise Unavailable("ATEM session ended. Check the rig before reconnecting.")
         if (
-            not c.armed
-            and c.presets.shots
+            not c.testing
             and link.position_requested is None
             and link.counts["heartbeat_reply"] >= 3
             and link.counts["gimbal_reports"] >= 2
@@ -122,23 +115,22 @@ class Studio(Session):
         images = versions(self.c.presets)
         s.update(
             snapshot_versions=images,
+            shot_keys={
+                key: path_for(self.c.presets, int(key)).stem for key in self.c.presets.shots
+            },
             snapshot_slots=sorted(map(int, images)),
             atem_input=6,
             atem_baseline_verified=self.c.atem.ready,
             zoom_mark_ready=self.settled(),
         )
-        s["hardware"].update(
-            camera="Pocket Cinema Camera 6K", switcher="ATEM Mini Extreme ISO G2"
-        )
+        s["hardware"].update(camera="Pocket Cinema Camera 6K", switcher="ATEM Mini Extreme ISO G2")
         s["sony"]["listener"] = "built-in-relay" if self.shared else "built-in-direct"
         return s
 
     def picture(self, path):
         c = self.c
         if path == "/sony/pictures/live.jpg":
-            frame = (
-                c.pictures.feed.preview if c.pictures and c.pictures.ready(c) else None
-            )
+            frame = c.pictures.feed.preview if c.pictures and c.pictures.ready(c) else None
             if frame and 0 <= time.time() - frame[0] < 0.45:
                 return frame[1]
         elif m := re.fullmatch(r"/sony/pictures/snapshots/([0-9]{1,3})\.jpg", path):
@@ -150,9 +142,11 @@ class Studio(Session):
     def dispatch(self, path, body):
         c = self.c
         if path == "/stop":
-            c.disarm("Operator stop")
+            c.disarm(str(body.get("reason") or "Operator stop")[:160])
             return {"armed": False}
         if path == "/status":
+            if c.testing and c.run.kind == "direct":
+                c.run.keepalive(c, c.run.key)
             return self.status()
         if path.endswith(".jpg"):
             return {"image": base64.b64encode(self.picture(path)).decode("ascii")}
@@ -163,9 +157,10 @@ class Studio(Session):
             raise Unavailable("Stop the supervised check first.")
         if path == "/sony/start":
             c.start_session(self.rx)
+            c.prior_ok = body.get("same_mount") is True
             return {"armed": c.armed}
         if m := re.fullmatch(
-            r"/presets/([0-9]{1,3})/(guide|zoom-stop|store|transition)", path
+            r"/presets/([0-9]{1,3})/(guide|zoom-stop|store|transition|recall)", path
         ):
             n, action = int(m[1]), m[2]
             if not 1 <= n <= 100:
@@ -179,7 +174,7 @@ class Studio(Session):
             elif action == "zoom-stop":
                 c.zoom_stop = ZoomStop.select(c, n, self.rx.tally is True)
             else:
-                c.presets.event(c, "store", n, None, selected=self.rx.tally is True)
+                c.presets.event(c, action, n, None, selected=self.rx.tally is True)
             return c.presets.status(c)
         if c.armed or c.active or c.held or c.interlock:
             raise Unavailable("Stop and release all controls first.")
@@ -193,9 +188,7 @@ class Studio(Session):
             if sys.platform != "darwin":
                 raise Unavailable("Thunderbolt picture checks currently require macOS.")
             if not context(c) or (c.pictures and not c.pictures.feed.done.is_set()):
-                raise Unavailable(
-                    "Check the Camera 6 route and close any previous preview."
-                )
+                raise Unavailable("Check the Camera 6 route and close any previous preview.")
             c.close_pictures()
             c.pictures = Pictures(c)
             return {}
@@ -216,10 +209,7 @@ class Studio(Session):
         if path == "/presets/reports" and self.link.position_requested is None:
             self.link.request_reports()
             return {"requested": True}
-        if (
-            path.startswith("/self-test/")
-            and body.pop("generation", None) == c.generation
-        ):
+        if path.startswith("/self-test/") and body.pop("generation", None) == c.generation:
             check = path.split("/")[-1]
             if check == "verify-pair":
                 key = c.start_pair_check(self.rx, body)
@@ -257,9 +247,7 @@ def serve():
         last = time.monotonic()
         while not ended.is_set():
             if time.monotonic() - last > LEASE:
-                raise Unavailable(
-                    "Operator window lost. Inspect the rig before reconnecting."
-                )
+                raise Unavailable("Operator window lost. Inspect the rig before reconnecting.")
             studio.tick()
             try:
                 received, msg = inbox.get(timeout=0.005)
@@ -272,8 +260,7 @@ def serve():
                 last = received
             try:
                 if path != "/stop" and (
-                    time.monotonic() - received > 0.25
-                    or abs(time.time() - msg["at"] / 1000) > 0.65
+                    time.monotonic() - received > 0.25 or abs(time.time() - msg["at"] / 1000) > 0.65
                 ):
                     raise Unavailable("Request expired.")
                 value = studio.dispatch(path, msg["body"])
@@ -294,7 +281,5 @@ if __name__ == "__main__":
         respond({"fatal": str(exc)})
     except Exception:
         respond(
-            {
-                "fatal": "Studio closed. Check your routes, saved rig and Blackmagic installation."
-            }
+            {"fatal": "Studio closed. Check your routes, saved rig and Blackmagic installation."}
         )

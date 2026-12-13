@@ -55,7 +55,9 @@ export function poll(port = 8765, timeout = 1200): Promise<Snapshot> {
       },
     )
     const timer = setTimeout(() => finish({ error: 'timeout' }), timeout)
-    req.once('error', () => finish({ error: 'offline' }))
+    req.once('error', (e: NodeJS.ErrnoException) =>
+      finish({ error: e.code === 'ECONNREFUSED' ? 'offline' : 'invalid' }),
+    )
     req.end()
   })
 }
@@ -63,11 +65,9 @@ export async function adapters(): Promise<Adapter[]> {
   const labels = new Map<string, string>()
   if (process.platform === 'darwin') {
     try {
-      const { stdout } = await promisify(execFile)(
-        '/usr/sbin/networksetup',
-        ['-listnetworkserviceorder'],
-        { timeout: 2500 },
-      )
+      const { stdout } = await promisify(execFile)('/usr/sbin/networksetup', ['-listnetworkserviceorder'], {
+        timeout: 2500,
+      })
       for (const m of stdout.matchAll(/^\(\d+\) (.+)\n\(Hardware Port: .+?, Device: ([\w.]+)\)/gm))
         labels.set(m[2], m[1])
     } catch {

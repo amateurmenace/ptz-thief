@@ -109,6 +109,9 @@ export class Embedded {
   private sequence = 0
   private exited: Promise<void>
   private reason = ''
+  get failure() {
+    return this.reason
+  }
   private closed = false
   constructor(root: string) {
     const child = (this.child = spawn(executable(root), args(root, 'bridge.py'), {

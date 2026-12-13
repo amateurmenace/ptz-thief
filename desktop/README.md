@@ -2,7 +2,7 @@
 
 [Installation](docs/INSTALL.md) · [Sony and ATEM setup](docs/CONTROLLER-ATEM.md) · [Studio](docs/BRIDGE.md) · [Companion](docs/COMPANION.md) · [Engine](docs/ENGINE.md) · [Build and test](docs/RELEASING.md)
 
-**Control → Start built-in bridge** starts the app's own Studio engine. **Connect to running bridge** remains available for an independently managed installation on the same computer. Only one session can own the rig.
+**Control → Connect** joins a compatible local bridge or starts the included engine disarmed. Check the live picture, Sony and ATEM in Connections. A saved thumbnail selects a shot with controls off and moves the rig once armed. Only one session can own the rig.
 
 **Control → Guided setup** walks through the rig, software and network permissions, Sony, RavenEye, zoom limits, ATEM, picture and final review. **Check saved connections** verifies local paths and checks the switcher on Mac. It never moves a camera. [Read the setup walkthrough](docs/INSTALL.md#guided-setup).
 

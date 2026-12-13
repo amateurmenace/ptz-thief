@@ -13,7 +13,9 @@ import {
   Focus,
   SlidersHorizontal,
 } from 'lucide-react'
-import { report, type Status } from '../core/status.ts'
+import { Commands } from './Monitor.tsx'
+import { Webcam, WebcamStill } from './Preview.tsx'
+import { report, sample, type Sample, type Status } from '../core/status.ts'
 import {
   blocked,
   compatible,
@@ -142,6 +144,10 @@ function Picture({
         )
     }
     const watcher = new IntersectionObserver(([entry]) => {
+      if (!visible && entry.isIntersecting && !url && !cancelled) {
+        clearTimeout(timer)
+        timer = window.setTimeout(next, 0)
+      }
       visible = entry.isIntersecting
     })
     if (id !== 'live') watcher.observe(img)
@@ -245,7 +251,7 @@ function PairCheck({ s, owned, busy, send, cancel }: Panel & { cancel: () => voi
             {active
               ? owned
                 ? 'Stay on Presets. Stop or Esc cancels.'
-                : 'Watching another operator’s check. Only Stop bridge interrupts it from here.'
+                : 'Watching another operator’s check. Only Stop and disarm interrupts it from here.'
               : report.reason || 'Check the result before moving again.'}
           </p>
         </>
@@ -285,11 +291,26 @@ function PairCheck({ s, owned, busy, send, cancel }: Panel & { cancel: () => voi
   )
 }
 
-function ShotBank({ s, owned, busy, send, cancel }: Panel & { cancel: () => void }) {
+function ShotBank({
+  s,
+  owned,
+  busy,
+  send,
+  cancel,
+  refresh,
+  options,
+  index,
+  choose,
+}: Panel & {
+  cancel: () => void
+  refresh: number
+  options: boolean
+  index: string
+  choose: (value: string) => void
+}) {
   const p = s.presets!,
     pic = s.pictures,
     snaps = snapshots(s)
-  const [index, choose] = useState(String(p.saved[0] ?? 1))
   const number = Number(index)
   const selected = p.saved.includes(number)
   const seconds = p.transition_seconds?.[number]
@@ -309,157 +330,205 @@ function ShotBank({ s, owned, busy, send, cancel }: Panel & { cancel: () => void
   const recording = pic?.pending || s.sony_control?.waiting_for_preset_speed
   return (
     <>
-      <PairCheck {...{ s, owned, busy, send, cancel }} />
-      {s.visual_run && !s.axis_test?.run?.running && !s.visual_run.train && <Result run={s.visual_run} />}
-      {checking ? (
-        <h3>Saved positions</h3>
-      ) : (
+      {!options && (
         <>
-          <div className="studio-line">
+          <div className="studio-line shots-title">
             <h2>Saved shots</h2>
             <span className="code">{p.saved.length} / 100</span>
           </div>
-          <div className="store-row">
-            <input
-              aria-label="Preset number"
-              type="number"
-              value={index}
-              min={1}
-              max={100}
-              onChange={(e) => choose(e.target.value)}
-            />
-            <button disabled={busy || !selected} onClick={() => send({ kind: 'guide', number })}>
-              Guide
-            </button>
-            <button
-              disabled={!ready}
-              className="primary"
-              onClick={() =>
-                send(
-                  { kind: 'store', number },
-                  selected
-                    ? 'Replace the saved framing and its picture for preset ' +
-                        number +
-                        '? This cannot be undone.'
-                    : undefined,
-                  'Replace preset ' + number,
-                )
-              }
-            >
-              <Camera />
-              {selected ? 'Replace' : 'Store'}
-            </button>
-          </div>
-          <p className="studio-sub" role="status">
-            {recording
-              ? 'Finishing STORE. Keep the controls still.'
-              : p.last_event ||
-                p.reason ||
-                (p.store_ready ? 'Steady · ready for STORE' : 'Arm Sony controls to store a framing.')}
-          </p>
-          {selected &&
-            (p.transition_error ? (
-              <p role="alert">{p.transition_error}</p>
-            ) : seconds !== undefined ? (
-              <TimeEditor
-                key={s.camera_id + '-' + number + '-' + seconds}
-                slot={number}
-                value={seconds}
-                disabled={busy || !editableTime(s, number)}
-                available={p.timed_recall_available}
-                save={(seconds) => send({ kind: 'transition', number, seconds })}
-              />
-            ) : (
-              <small>Preset times require an updated bridge.</small>
-            ))}
-          {g && (
-            <div className="shot-guide">
-              Guide {pad(g.number)} ·{' '}
-              {g.reason ||
-                (g.within_tolerance
-                  ? 'Within three counts'
-                  : g.delta
-                    ? 'Move manually · P ' +
-                      signed(g.delta.pan_raw) +
-                      ' / T ' +
-                      signed(g.delta.tilt_raw) +
-                      ' / Z ' +
-                      signed(g.delta.zoom_raw)
-                    : 'Waiting for readings')}
+          {p.direct_supported && (
+            <div className="recall-line" role="status">
+              {p.moving_to
+                ? 'Recalling ' + pad(p.moving_to) + ' · ' + p.phase + ' · Esc to stop'
+                : !s.armed
+                  ? 'Select a shot to edit it. Arm controls to recall.'
+                  : !owned
+                    ? 'Monitoring another session.'
+                    : recording
+                      ? 'Finishing STORE. Keep the controls still.'
+                      : !p.store_ready
+                        ? p.reason || 'Wait for steady position readings.'
+                        : 'Click a thumbnail to move, or turn DIRECT RECALL on and press its number on the Sony.'}
             </div>
+          )}
+          {shots.length ? (
+            <div className="shot-grid">
+              {shots.map((n) => (
+                <button
+                  key={n}
+                  aria-label={'Preset ' + n}
+                  title={s.armed && p.direct_supported ? 'Move to preset ' + n : 'Select preset ' + n}
+                  disabled={
+                    !!checking ||
+                    (s.armed && p.direct_supported && (!owned || !p.store_ready || busy || !!recording))
+                  }
+                  aria-pressed={!checking && number === n}
+                  onClick={() => {
+                    choose(String(n))
+                    if (s.armed && owned && p.direct_supported) send({ kind: 'recall', number: n })
+                  }}
+                >
+                  <div className="shot-photo">
+                    {(snaps ?? p.saved).includes(n) ? (
+                      <Picture id={n} version={s.snapshot_versions?.[n]} />
+                    ) : s.shot_keys?.[n] ? (
+                      <WebcamStill id={n} shot={s.shot_keys[n]} refresh={refresh} />
+                    ) : (
+                      <span className="no-shot">
+                        <CameraOff />
+                        Position only
+                      </span>
+                    )}
+                  </div>
+                  <div className="shot-meta">
+                    <b>{pad(n)}</b>
+                    {p.transition_seconds?.[n] !== undefined && (
+                      <small>{formatTime(p.transition_seconds[n])}</small>
+                    )}
+                    <small>
+                      {pic?.slots.includes(n) ? 'Reference' : snaps?.includes(n) ? 'Snapshot' : 'Position'}
+                    </small>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="studio-empty">
+              <Camera />
+              <strong>No saved shots</strong>
+              <p>
+                Open Camera 6 first for snapshots. With the rig armed and still, choose a number and use
+                Store or the Sony STORE key.
+              </p>
+            </div>
+          )}
+
+          {p.direct_supported && p.last_event && !p.moving_to && (
+            <p className="shot-event">{p.last_event}</p>
           )}
         </>
       )}
-      {shots.length ? (
-        <div className="shot-grid">
-          {shots.map((n) => (
-            <button
-              key={n}
-              aria-label={'Preset ' + n}
-              disabled={!!checking}
-              aria-pressed={!checking && number === n}
-              onClick={() => choose(String(n))}
-            >
-              <div className="shot-photo">
-                {(snaps ?? p.saved).includes(n) ? (
-                  <Picture id={n} version={s.snapshot_versions?.[n]} />
-                ) : (
-                  <span className="no-shot">
-                    <CameraOff />
-                    Position only
-                  </span>
-                )}
-              </div>
-              <div className="shot-meta">
-                <b>{pad(n)}</b>
-                {p.transition_seconds?.[n] !== undefined && (
-                  <small>{formatTime(p.transition_seconds[n])}</small>
-                )}
-                <small>
-                  {pic?.slots.includes(n) ? 'Reference' : snaps?.includes(n) ? 'Snapshot' : 'Position'}
-                </small>
-              </div>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="studio-empty">
-          <Camera />
-          <strong>No saved shots</strong>
-          <p>
-            Open Camera 6 first for snapshots. With the rig armed and still, choose a number and use Store
-            or the Sony STORE key.
-          </p>
-        </div>
-      )}
-      {!checking && (
+      {options && (
         <>
-          <div className="studio-rule" />
-          <div className="studio-line">
-            <h3>Picture recall</h3>
-            <span className="code">{pic?.slots.length ?? 0} references</span>
-          </div>
-          {pic?.reason && <p className="studio-sub">{pic.reason}</p>}
-          <p>
-            {!pic?.ready
-              ? 'Connect Camera 6 while stopped. Snapshots survive disconnect. Movement references expire.'
-              : !pic.measured
-                ? 'Save positions 1 and 2, then check both presets while stopped. For individual shots, use Test short steps in Checks.'
-                : !pic.slots.length
-                  ? 'Hold STORE on the Sony with the camera steady. Stop before starting recall.'
-                  : 'Turn DIRECT RECALL off. Use the Sony RECALL button after starting a recall session.'}
-          </p>
-          <button
-            className="wide"
-            disabled={busy || !!blocked(s) || s.armed || !s.zoom_mark_ready || !testPlan(s, 'visual')}
-            onClick={() => send({ kind: 'test', check: 'visual' }, choices.visual[1], choices.visual[0])}
-          >
-            <Crosshair />
-            Start Sony recall
-          </button>
-          <p className="studio-sub">
-            Selecting a thumbnail never moves the camera. Guide shows raw offsets for manual framing.
-          </p>
+          {!p.direct_supported && <PairCheck {...{ s, owned, busy, send, cancel }} />}
+          {s.visual_run && !s.axis_test?.run?.running && !s.visual_run.train && (
+            <Result run={s.visual_run} />
+          )}
+          {checking ? (
+            <h3>Saved positions</h3>
+          ) : (
+            <>
+              <h3>Preset settings</h3>
+              <div className="store-row">
+                <input
+                  aria-label="Preset number"
+                  type="number"
+                  value={index}
+                  min={1}
+                  max={100}
+                  onChange={(e) => choose(e.target.value)}
+                />
+                {p.direct_supported && (
+                  <button disabled={!ready || !selected} onClick={() => send({ kind: 'recall', number })}>
+                    <Crosshair /> Recall
+                  </button>
+                )}
+                <button disabled={busy || !selected} onClick={() => send({ kind: 'guide', number })}>
+                  Guide
+                </button>
+                <button
+                  disabled={!ready}
+                  className="primary"
+                  onClick={() =>
+                    send(
+                      { kind: 'store', number },
+                      selected
+                        ? 'Replace the saved framing and its picture for preset ' +
+                            number +
+                            '? This cannot be undone.'
+                        : undefined,
+                      'Replace preset ' + number,
+                    )
+                  }
+                >
+                  <Camera />
+                  {selected ? 'Replace' : 'Store'}
+                </button>
+              </div>
+              {!p.direct_supported && (
+                <p className="studio-sub" role="status">
+                  {recording
+                    ? 'Finishing STORE. Keep the controls still.'
+                    : p.last_event ||
+                      p.reason ||
+                      (p.store_ready ? 'Steady · ready for STORE' : 'Arm controls to store a framing.')}
+                </p>
+              )}
+              {selected &&
+                (p.transition_error ? (
+                  <p role="alert">{p.transition_error}</p>
+                ) : seconds !== undefined ? (
+                  <TimeEditor
+                    key={s.camera_id + '-' + number + '-' + seconds}
+                    slot={number}
+                    value={seconds}
+                    disabled={busy || !editableTime(s, number)}
+                    available={p.timed_recall_available}
+                    save={(seconds) => send({ kind: 'transition', number, seconds })}
+                  />
+                ) : (
+                  <small>Preset times require an updated bridge.</small>
+                ))}
+              {g && (
+                <div className="shot-guide">
+                  Guide {pad(g.number)} ·{' '}
+                  {g.reason ||
+                    (g.within_tolerance
+                      ? 'Within three counts'
+                      : g.delta
+                        ? 'Move manually · P ' +
+                          signed(g.delta.pan_raw) +
+                          ' / T ' +
+                          signed(g.delta.tilt_raw) +
+                          ' / Z ' +
+                          signed(g.delta.zoom_raw)
+                        : 'Waiting for readings')}
+                </div>
+              )}
+            </>
+          )}
+          {!checking && !p.direct_supported && (
+            <>
+              <div className="studio-rule" />
+              <div className="studio-line">
+                <h3>Picture recall</h3>
+                <span className="code">{pic?.slots.length ?? 0} references</span>
+              </div>
+              {pic?.reason && <p className="studio-sub">{pic.reason}</p>}
+              <p>
+                {!pic?.ready
+                  ? 'Connect Camera 6 while stopped. Snapshots survive disconnect. Movement references expire.'
+                  : !pic.measured
+                    ? 'Save positions 1 and 2, then check both presets while stopped. For individual shots, use Test short steps in Checks.'
+                    : !pic.slots.length
+                      ? 'Hold STORE on the Sony with the camera steady. Stop before starting recall.'
+                      : 'Turn DIRECT RECALL off. Use the Sony RECALL button after starting a recall session.'}
+              </p>
+              <button
+                className="wide"
+                disabled={busy || !!blocked(s) || s.armed || !s.zoom_mark_ready || !testPlan(s, 'visual')}
+                onClick={() =>
+                  send({ kind: 'test', check: 'visual' }, choices.visual[1], choices.visual[0])
+                }
+              >
+                <Crosshair />
+                Start Sony recall
+              </button>
+              <p className="studio-sub">
+                Selecting a thumbnail never moves the camera. Guide shows raw offsets for manual framing.
+              </p>
+            </>
+          )}
         </>
       )}
     </>
@@ -752,7 +821,9 @@ function Checks({ s, busy, send }: Panel) {
       {test('zoom')}
       <Result run={s.zoom_test?.run} />
       <h3>Picture verification</h3>
-      <p>Connect Camera 6 and open Presets to check shots 1 and 2 or start Sony recall.</p>
+      <p>
+        Use ATEM Thunderbolt for optical checks. For normal recall, arm controls and click a saved shot.
+      </p>
       <Result run={s.visual_run} />
       <h3>Position verification</h3>
       <p>Use shot 2 as the starting frame. Check both returns visually before enabling the Sony pair.</p>
@@ -843,8 +914,14 @@ function hint(s: Status, owned: boolean) {
   const c = s.sony_control!,
     run = runs(s).find((r) => r?.running)
   if (s.route_fault) return s.route_fault
+  if (s.presets?.moving_to && owned)
+    return 'Moving to shot ' + pad(s.presets.moving_to) + ' · ' + s.presets.phase + ' · Esc to stop'
+  if (s.armed && owned && s.sony.activity?.await_poll) return 'Waiting for fresh Sony traffic. Reselect 5.'
+  if (s.armed && owned && (s.sony_last_seen_s ?? 0) > 2 && !c.waiting_for_preset_speed)
+    return 'Sony quiet · waiting for a fresh controller poll'
+
   if (s.armed && !owned)
-    return 'Another session is armed. Stop bridge affects that operator. Disconnect leaves it running.'
+    return 'Another session is armed. Stop and disarm affects that operator. Disconnect leaves it running.'
   if (run) {
     if (run.checking_pair)
       return (
@@ -888,7 +965,7 @@ function hint(s: Status, owned: boolean) {
       .filter(Boolean)
       .join(' · ')
   }
-  if (!s.armed) return blocked(s) || s.reason || 'Ready to arm'
+  if (!s.armed) return blocked(s) || 'Controls off · Check the path, then click Arm controls.'
   if (s.waiting_for_sony_release.length)
     return (
       'Release ' +
@@ -909,6 +986,12 @@ export function Studio({
   internal?: boolean
   leave: (error?: string) => void
 }) {
+  const [webcam, source] = useState(() => internal && localStorage.getItem('ptz-source') === 'webcam')
+  const auto = useRef(false)
+  const [webLive, webSignal] = useState(false),
+    [refresh, shot] = useState(0)
+  const [history, trace] = useState<Sample[]>([])
+  const [index, choose] = useState<string>()
   const [frame, update] = useState<StudioFrame>(),
     [tab, pick] = useState<(typeof tabs)[number]>('Presets')
   const [busy, wait] = useState(false),
@@ -942,12 +1025,14 @@ export function Studio({
         if (!done && (!('error' in v.sample) || v.sample.error !== 'stale')) {
           seen = Date.now()
           update(v)
+          const sampleFrame = 'status' in v.sample ? sample(v.sample.status) : null
+          trace((h) => (sampleFrame ? [...h.slice(-30), sampleFrame] : []))
         }
       } catch {
         if (!done) update(undefined)
       } finally {
         inFlight = false
-        if (!done) timer = window.setTimeout(tick, 220)
+        if (!done) timer = window.setTimeout(tick, 125)
       }
     }
     pulse.current = () => void tick()
@@ -959,6 +1044,9 @@ export function Studio({
       if (document.hidden) interrupt()
     }
     const leavePage = () => interrupt()
+    const blur = () => {
+      review(undefined)
+    }
     const esc = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.repeat) {
         fail('')
@@ -969,7 +1057,7 @@ export function Studio({
     window.addEventListener('keydown', esc, true)
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('pagehide', leavePage)
-    window.addEventListener('blur', leavePage)
+    window.addEventListener('blur', blur)
     void tick()
     return () => {
       done = true
@@ -978,7 +1066,7 @@ export function Studio({
       window.removeEventListener('keydown', esc, true)
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', leavePage)
-      window.removeEventListener('blur', leavePage)
+      window.removeEventListener('blur', blur)
     }
   }, [])
   useEffect(() => {
@@ -1036,8 +1124,35 @@ export function Studio({
     p = s?.pictures
   const go = valid && !s.armed && !blocked(s) && !busy && !!stamp
   const locked = busy || ending || (!!s?.armed && !owned) || (!!s && runs(s).some((r) => r?.running))
-  const props = s && { s, owned, busy: locked, send }
-  const age = (ms?: number | null) => (ms == null ? '—' : Math.round(ms) + ' ms')
+  const props = s && { s, owned, busy: locked || !!s.presets?.moving_to, send }
+  useEffect(() => {
+    if (
+      !internal ||
+      !video ||
+      webcam ||
+      !valid ||
+      busy ||
+      ending ||
+      s.armed ||
+      p ||
+      auto.current ||
+      !stamp ||
+      !s.axis_test?.plan ||
+      s.route_fault
+    )
+      return
+    auto.current = true
+    void act({ kind: 'open' }, stamp)
+  }, [internal, video, webcam, valid, busy, ending, s, p, stamp])
+  const shotProps = {
+    index: index ?? String(s?.presets?.saved[0] ?? 1),
+    choose: (n: string) => {
+      choose(n)
+      if (!s?.armed) pick('Presets')
+    },
+    refresh,
+    cancel: () => interrupt('tab'),
+  }
   const recovering = s?.raveneye_recovery
   return (
     <main className="control studio">
@@ -1054,7 +1169,7 @@ export function Studio({
             <>
               <span className={'state-code ' + (s.armed ? 'on' : '')}>
                 <Timer />
-                {s.armed ? 'Armed' : 'Disarmed'} · {seconds(s.armed ? c!.seconds_left : c!.session_seconds)}
+                {s.armed ? 'Armed · ' + seconds(c!.seconds_left) : 'Controls off'}
               </span>
               {!s.armed && (
                 <button
@@ -1063,20 +1178,25 @@ export function Studio({
                   onClick={() =>
                     send(
                       { kind: 'arm' },
-                      'Select group 1, camera 5 and verify the yellow light. Center the controls. The physical joystick, zoom and focus will be enabled.',
-                      'Arm Sony controls',
+                      'Check that 5 is yellow and the joystick is centered. Arming enables pan, tilt, zoom and HDMI 6 focus for up to ' +
+                        seconds(c!.session_seconds) +
+                        '. ' +
+                        (s.presets?.direct_supported
+                          ? 'A thumbnail or Sony RECALL can move the rig. Confirm the lens, gimbal base and position reference still match your saved shots and the entire path is clear.'
+                          : 'This bridge uses a separate picture recall check.'),
+                      'Arm controls',
                     )
                   }
                 >
                   <Radio />
-                  Arm Sony
+                  Arm controls
                 </button>
               )}
             </>
           )}
           <button className="stop" disabled={!!s && !valid} onClick={stop}>
             <CircleStop />
-            Stop bridge {owned && <kbd>Esc</kbd>}
+            Stop &amp; disarm {owned && <kbd>Esc</kbd>}
           </button>
           <button
             disabled={ending || busy}
@@ -1112,75 +1232,87 @@ export function Studio({
         </section>
       ) : (
         <>
+          {!s.armed && s.reason && !['Startup', 'Disarmed', 'Operator stop'].includes(s.reason) && (
+            <div className="off-reason">Controls off · {s.reason}</div>
+          )}
           <div className="studio-grid">
             <div className="studio-left">
               <div className="viewer panel">
                 <div className="view-info">
                   <span>
-                    <Video /> Camera 6 <small>ATEM · Thunderbolt Out</small>
+                    <Video /> {webcam ? 'Preview' : 'Camera 6'}
+                    <select
+                      aria-label="Picture source"
+                      disabled={locked || s.armed}
+                      value={webcam ? 'webcam' : 'thunderbolt'}
+                      onChange={(e) => {
+                        const cam = e.target.value === 'webcam'
+                        if (cam && internal && p && !p.closed) send({ kind: 'close' })
+                        if (!cam) auto.current = false
+                        source(cam)
+                        localStorage.setItem('ptz-source', e.target.value)
+                      }}
+                    >
+                      <option value="thunderbolt">ATEM Thunderbolt</option>
+                      <option value="webcam">Webcam / ATEM USB</option>
+                    </select>
                   </span>
-                  <button
-                    disabled={locked || s.armed || (!video && !p) || (!!s.route_fault && !p)}
-                    onClick={() =>
-                      p && !p.closed
-                        ? send(
-                            { kind: 'close' },
-                            'Close the bridge’s picture feed for everyone? This clears temporary movement references. Saved snapshots remain.',
-                            'Disconnect picture',
-                          )
-                        : send({ kind: 'open' })
-                    }
-                  >
-                    {p && !p.closed ? 'Disconnect picture' : 'Connect picture'}
-                  </button>
-                </div>
-                <div className="view-screen">
-                  {p?.ready && !p.closed && !s.route_fault ? (
-                    <Picture id="live" onLive={signal} />
-                  ) : (
-                    <div className="studio-empty">
-                      <CameraOff />
-                      <strong>{p && !p.closed ? 'Waiting for Camera 6' : 'Picture disconnected'}</strong>
-                      <p>
-                        {p?.reason ||
-                          (!video &&
-                            'Thunderbolt preview requires a compatible Mac with Desktop Video. See Setup check.') ||
-                          'Use Camera 6 on ATEM Thunderbolt Out. Connect the picture while disarmed to enable preview and snapshots.'}
-                      </p>
-                    </div>
-                  )}
-                  {p?.ready && !s.route_fault && live && (
-                    <span className="live-badge">
-                      <i />
-                      Live
-                    </span>
+                  {!webcam && (
+                    <button
+                      disabled={locked || s.armed || (!video && !p) || (!!s.route_fault && !p)}
+                      onClick={() =>
+                        p && !p.closed
+                          ? send(
+                              { kind: 'close' },
+                              'Close the bridge’s picture feed for everyone? This clears temporary movement references. Saved snapshots remain.',
+                              'Disconnect picture',
+                            )
+                          : send({ kind: 'open' })
+                      }
+                    >
+                      {p && !p.closed ? 'Disconnect picture' : 'Connect picture'}
+                    </button>
                   )}
                 </div>
+                {webcam ? (
+                  <Webcam
+                    s={s}
+                    locked={locked || s.armed}
+                    onLive={webSignal}
+                    onShot={() => shot((v) => v + 1)}
+                  />
+                ) : (
+                  <div className="view-screen">
+                    {p?.ready && !p.closed && !s.route_fault ? (
+                      <Picture id="live" onLive={signal} />
+                    ) : (
+                      <div className="studio-empty">
+                        <CameraOff />
+                        <strong>{p && !p.closed ? 'Waiting for Camera 6' : 'Picture disconnected'}</strong>
+                        <p>
+                          {p?.reason ||
+                            (!video &&
+                              'Select Webcam / ATEM USB above, or install Desktop Video for Thunderbolt on Mac.') ||
+                            'Use Camera 6 on ATEM Thunderbolt Out. Connect the picture while disarmed to enable preview and snapshots.'}
+                        </p>
+                      </div>
+                    )}
+                    {p?.ready && !s.route_fault && live && (
+                      <span className="live-badge">
+                        <i />
+                        Live
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="bridge-status" role="status">
                   <Activity />
                   <span>{hint(s, owned)}</span>
                 </div>
               </div>
-              <Feedback s={s} />
-              <div className="link-health">
-                <span>
-                  <Dot on={s.sony.listener === 'built-in-direct' || s.sony.activity?.relay_connected} />
-                  {s.sony.listener === 'built-in-direct' ? 'Direct VISCA' : 'Companion'}
-                </span>
-                <span>
-                  <Dot on={s.sony.activity?.virtual_tally} />
-                  Tally 05
-                </span>
-                <span>
-                  <Dot on={s.raveneye_client_connected} />
-                  RavenEye {age(s.session?.heartbeat_ms)}
-                </span>
-                <span>
-                  <Dot on={s.channels.focus.available} />
-                  ATEM
-                </span>
-                <span>Sony age {age(s.sony_last_seen_s == null ? null : s.sony_last_seen_s * 1000)}</span>
-              </div>
+              <section className="shot-bank panel studio-scroll">
+                <ShotBank {...props} {...shotProps} options={false} />
+              </section>
               {recovering?.reopen_in_s != null && (
                 <button
                   disabled={locked || s.armed || recovering.reopen_in_s > 0 || recovering.connecting}
@@ -1196,40 +1328,56 @@ export function Studio({
                   {recovering.reopen_in_s > 0 ? 'in ' + recovering.reopen_in_s + ' s' : ''}
                 </button>
               )}
-            </div>
-            <aside className="studio-panel panel">
-              <div className="studio-tabs">
-                {tabs.map((t) => (
-                  <button
-                    key={t}
-                    disabled={busy || ending}
-                    aria-pressed={tab === t}
-                    onClick={() => {
-                      if (t !== tab) {
-                        interrupt('tab')
-                        pick(t)
-                      }
-                    }}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-              <div ref={page} className="studio-scroll">
-                {tab === 'Presets' ? (
-                  <ShotBank {...props} cancel={() => interrupt('tab')} />
-                ) : tab === 'Response' ? (
-                  c?.tuning ? (
-                    <ResponsePanel {...props} key={JSON.stringify(c.tuning)} />
+              <section className="studio-panel panel">
+                <div className="studio-tabs">
+                  {tabs.map((t) => (
+                    <button
+                      key={t}
+                      disabled={busy || ending}
+                      aria-pressed={tab === t}
+                      onClick={() => {
+                        if (t !== tab) {
+                          interrupt('tab')
+                          pick(t)
+                        }
+                      }}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                <div ref={page} className="studio-scroll">
+                  {tab === 'Presets' ? (
+                    <>
+                      <ShotBank {...props} {...shotProps} options />{' '}
+                      <p>
+                        Store a shot with DIRECT RECALL off. Enter its number and hold STORE.{' '}
+                        {s.presets?.direct_supported
+                          ? 'For recall, turn DIRECT RECALL on and press a saved number. Only pan, tilt and optical zoom move. Times are saved for planning. Movement follows measured feedback.'
+                          : 'This bridge requires a separate recall session.'}
+                      </p>
+                    </>
+                  ) : tab === 'Response' ? (
+                    c?.tuning ? (
+                      <ResponsePanel {...props} key={JSON.stringify(c.tuning)} />
+                    ) : (
+                      <p>Response settings unavailable.</p>
+                    )
+                  ) : tab === 'Zoom' ? (
+                    <ZoomPanel key={s.zoom_profile.confirmed_at} {...props} />
                   ) : (
-                    <p>Response settings unavailable.</p>
-                  )
-                ) : tab === 'Zoom' ? (
-                  <ZoomPanel key={s.zoom_profile.confirmed_at} {...props} />
-                ) : (
-                  <Checks {...props} />
-                )}
-              </div>
+                    <>
+                      <Checks {...props} />
+                      {s.presets?.direct_supported && <PairCheck {...props} cancel={shotProps.cancel} />}
+                    </>
+                  )}
+                </div>
+              </section>
+            </div>
+            <aside className="studio-side">
+              <Connections s={s} picture={webcam ? webLive : live} webcam={webcam} />
+              <Commands s={s} history={history} />
+              <Feedback s={s} />
             </aside>
           </div>
         </>
@@ -1260,7 +1408,7 @@ export function Studio({
             <button onClick={() => review(undefined)}>Cancel</button>
             {owned && (
               <button className="stop" onClick={stop}>
-                Stop bridge
+                Stop &amp; disarm
               </button>
             )}
             <button
@@ -1283,5 +1431,93 @@ export function Studio({
         </Dialog>
       )}
     </main>
+  )
+}
+
+function Connections({ s, picture, webcam }: { s: Status; picture: boolean; webcam: boolean }) {
+  const a = s.sony.activity,
+    age = s.sony_last_seen_s
+  const controller = !!a && age != null && age <= 2 && !a.await_poll
+  const selected = controller && !!a?.virtual_tally
+  const status = blocked(s)
+  const rows: [string, boolean, string][] = [
+    [
+      s.sony.listener === 'built-in-direct' ? 'Direct VISCA' : 'Companion relay',
+      s.sony.listener === 'built-in-direct' || !!a?.relay_connected,
+      s.sony.listener === 'built-in-direct'
+        ? 'Port ' + s.sony.port
+        : a?.relay_connected
+          ? 'Connected'
+          : 'Check Companion',
+    ],
+    [
+      'Sony ' + s.sony.slot,
+      selected,
+      selected
+        ? 'Tally · ' + age?.toFixed(1) + ' s'
+        : a?.virtual_tally === false
+          ? 'Select camera 5'
+          : controller
+            ? 'Reselect 5'
+            : age == null
+              ? 'Waiting for input'
+              : 'Quiet · ' + Math.round(age) + ' s',
+    ],
+    [
+      'RavenEye',
+      !!s.raveneye_client_connected && !!s.session?.established && !s.route_fault,
+      s.session?.heartbeat_ms != null ? Math.round(s.session.heartbeat_ms) + ' ms' : 'Check Wi-Fi',
+    ],
+    [
+      'Optical zoom',
+      s.channels.zoom.available || !!s.active.zoom,
+      report(s).reading != null ? 'Motor · ' + report(s).reading : 'Waiting for motor',
+    ],
+    [
+      'ATEM · HDMI 6',
+      s.channels.focus.available,
+      s.channels.focus.available ? 'Focus available' : 'Check ATEM',
+    ],
+    [webcam ? 'Webcam' : 'Thunderbolt', picture, picture ? 'Picture live' : 'Check picture source'],
+  ]
+  return (
+    <section className="panel connections">
+      <div className="studio-line">
+        <h2>Connections</h2>
+        <span className="code">
+          {rows.filter(([, ok]) => ok).length} / {rows.length}
+        </span>
+      </div>
+      {rows.map(([name, ok, state]) => (
+        <div className={'connection-row ' + (ok ? '' : 'attention')} key={name}>
+          <Dot on={ok} />
+          <b>{name}</b>
+          <span>{state}</span>
+        </div>
+      ))}
+      {!s.armed && <p>{status || 'Ready. Arm controls when the rig is clear.'}</p>}
+      <details>
+        <summary>Sony signal &amp; camera 5 light</summary>
+        {Object.entries(s.routes).map(([id, r]) => (
+          <p key={id}>
+            {id.toUpperCase()} · {r?.verified ? r.device || r.label : 'Check route'} · {r?.source} →{' '}
+            {r?.peer}
+          </p>
+        ))}
+        <p>
+          Yellow means selected. Blue is expected when available. If 5 stays dark, select 5 and check for
+          fresh messages here. The bridge cannot read the lamp.
+        </p>
+        <p>
+          {a?.valid_envelopes ?? 0} received · {a?.replies_submitted ?? '—'} replies sent ·{' '}
+          {a?.unsupported ?? 0} unsupported
+        </p>
+        <p>
+          Power inquiries {a?.power_polls ?? '—'} · after tally off {a?.idle_polls ?? '—'} · last{' '}
+          {a?.power_age == null ? '—' : a.power_age + ' s ago'}
+        </p>
+        {a?.last_unsupported && <p>Last unsupported · {a.last_unsupported}</p>}
+      </details>
+    </section>
   )
 }

@@ -55,17 +55,17 @@ Schedule downtime. UPDATE MODE interrupts normal control. The steps below follow
 
 ## First supervised move
 
-1. Confirm the camera is off air, the path is clear and a physical stop is within reach. Quit Ronin at handoff and close any previous bridge. Choose **Control → Start built-in bridge**. Verify the destinations. Studio opens disarmed.
-2. On a Mac, choose **Connect picture**, approve the frame helper if prompted and verify the picture. On Windows, monitor the camera separately. The Windows focus adapter is experimental.
-3. Center the joystick. Select group 1, camera 5. Check that **5 is yellow** and that Studio has fresh feedback. Choose **Arm Sony**. Start with the speed knob low. Nudge the joystick, center it and watch for a complete stop.
+1. Confirm the camera is off air, the path is clear and a physical stop is within reach. Quit Ronin at handoff and close any previous bridge. Choose **Control → Connect**. Verify the destinations. Studio opens disarmed.
+2. The Mac preview opens automatically. Approve the frame helper if prompted. For USB or Windows, select **Webcam / ATEM USB** and choose the video device. Verify the picture. The Windows focus adapter is experimental.
+3. Center the joystick. Select group 1, camera 5. Check that **5 is yellow** and that Studio has fresh feedback. Choose **Arm controls**. Start with the speed knob low. Nudge the joystick, center it and watch for a complete stop.
 4. Try W briefly and release, then T and release. Watch the zoom ring. Turn FOCUS while watching a detailed object. Confirm that only sharpness changes. Stop immediately if either control affects the wrong function.
-5. Choose **Stop bridge** or press **Esc** before selecting another camera. Verify a physical stop. **Disconnect** ends the built-in session. A failed link may prevent software from stopping motion. Use the physical stop for unexpected movement.
+5. Choose **Stop & disarm** or press **Esc** before selecting another camera. Verify a physical stop. **Disconnect** ends the built-in session. A failed link may prevent software from stopping motion. Use the physical stop for unexpected movement.
 
 ## If something looks wrong
 
 | Symptom | Next check |
 | --- | --- |
-| 5 looks dark when another camera is selected | Select 5 with controls centered. Confirm yellow and incoming messages in Studio. The idle lamp alone is inconclusive. |
+| 5 looks dark when another camera is selected | Sony expects blue for available cameras ([manual, p. 34](https://pro.sony/support/res/manuals/4696/c0e8f25a2e17f02ff8d68f5d11fc5489/46962571M.pdf#page=34)). Open Connections → Sony signal, check power polls after tally off, then select 5 with controls centered. Confirm yellow and incoming messages. Idle lamp compatibility remains unverified. Leave registration alone. |
 | Button 5 is yellow but Studio receives nothing | Check the registered computer address, route, controller IP, UDP 52381 and Companion relay. Selection alone cannot prove packet delivery. |
 | Driver shows Detected but no image or focus | Confirm the correct switcher and Camera 6. Check system permissions and any pending restart. Detection verifies local software only. |
 | Zoom stops early or turns the wrong ring | Disarm. Check the mounted lens, gear engagement, direction and measured marks. Do not automatically recalibrate. |

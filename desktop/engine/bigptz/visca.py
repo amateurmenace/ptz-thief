@@ -60,6 +60,9 @@ class Receiver:
         self.tally = None
         self.last_control = None
         self.unsupported = 0
+        self.power_polls = self.idle_polls = 0
+        self.last_power = None
+        self.last_unsupported = None
 
     def handle(self, data, addr):
         if addr[0] != self.allowed:
@@ -116,6 +119,23 @@ class Receiver:
             self.c.received_sony(memory)
         self.last = seq
         self.c.sony_seen = self.c.clock()
+        # Never let an old jog authorize itself when a quiet panel comes back.
+        if kind == INQUIRY and p in (
+            B("81 09 04 00 ff"),
+            B("81 09 00 02 ff"),
+            B("81 09 04 38 ff"),
+            B("81 09 04 7d ff"),
+            B("81 09 06 45 ff"),
+            B("81 09 7e 04 20 03 ff"),
+        ):
+            self.c.await_poll = False
+        elif getattr(self.c, "await_poll", False) and (
+            (cmd and not release) or memory or p == ONE_PUSH
+        ):
+            if cmd and not cmd[2]:
+                self.c.interlock.add(cmd[0])
+            self.c.reason = "Waiting for a fresh Sony poll. Release the controls and reselect 5."
+            return [pack(REPLY, seq, BLOCKED)]
         if clear:
             result = [DONE]
         elif kind == COMMAND and p in (TALLY_ON, TALLY_OFF):
@@ -137,6 +157,20 @@ class Receiver:
             # Local experimental identity, not a claim to be a Sony model. One socket.
             result = [B("90 50 00 00 00 00 00 01 01 ff")]
         elif kind == INQUIRY and p == B("81 09 04 00 ff"):
+            self.power_polls += 1
+            self.idle_polls += int(self.tally is False)
+            self.last_power = self.c.clock()
+            if self.tally is False and getattr(self.c, "live_recall", False):
+                try:
+                    self.c.raven.link.log(
+                        "sony_idle_power",
+                        seq=seq,
+                        response="on",
+                        unsupported=self.unsupported,
+                        last_unsupported=self.last_unsupported,
+                    )
+                except OSError:
+                    pass
             result = [B("90 50 02 ff")]  # virtual peripheral is on
         elif kind == INQUIRY and p == B("81 09 04 38 ff") and self.c.atem.ready:
             result = [B("90 50 03 ff")]  # bridge has manual jog mode only
@@ -190,6 +224,7 @@ class Receiver:
             }
         else:
             self.unsupported += 1
+            self.last_unsupported = p.hex()
             result = [SYNTAX]
         return [pack(REPLY, seq, r) for r in result]
 
@@ -203,4 +238,11 @@ class Receiver:
             "virtual_tally": self.tally,
             "last_control": self.last_control,
             "unsupported": self.unsupported,
+            "last_unsupported": self.last_unsupported,
+            "power_polls": self.power_polls,
+            "idle_polls": self.idle_polls,
+            "power_age": None
+            if self.last_power is None
+            else round(self.c.clock() - self.last_power, 1),
+            "await_poll": getattr(self.c, "await_poll", False),
         }

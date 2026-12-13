@@ -1,6 +1,6 @@
 # PTZ Thief · Operator guide
 
-**0.6.2 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
+**0.7.0 engineering preview.** Begin in Rehearsal. Hardware sessions require an attended rig, clear travel and a separate handoff.
 
 ## Install
 
@@ -24,7 +24,7 @@ Quit older copies of PTZ Thief first. In **Control → Guided setup**, review th
 5. **Zoom range** — Review the mounted lens and measured motor counts. Keep working stops inside the measured ends. Leave unknown values blank and return later through **Lens marks**. A rig without marks can be saved for later setup.
 6. **ATEM focus** — Enter the switcher's network address and choose its adapter. On Mac, **Check HDMI 6** reads the switcher model and focus capabilities. Use ATEM Software Control separately to confirm a visible focus change without zoom. Windows checks the route only.
 7. **Live picture** — On a compatible Mac, confirm Camera 6 at Thunderbolt Out. Leave Program and Preview untouched. Choose **Connect picture** after connecting Studio disarmed.
-8. **Review** — Revisit incomplete rows. Checkmarks summarize this walkthrough and your own confirmations. They do not authorize motion. Return to Control or save your new rig. Select **Start built-in bridge** only after handoff. Wait for live readings before arming separately.
+8. **Review** — Revisit incomplete rows. Checkmarks summarize this walkthrough and your own confirmations. They do not authorize motion. Return to Control or save your new rig. Select **Connect** only after handoff. Wait for live readings before arming separately.
 
 With a working profile, leave camera registration, Companion and motor calibration in place. If a connection fails, click **Review setup** in the error message. No driver reinstall is needed for a Local Network permission error.
 
@@ -46,7 +46,7 @@ These specific versions match the commissioning environment. The app never updat
 
 ## Prompter and Clock
 
-Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.6.2. **Prompter** and **Clock** appear next to **Monitor**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
+Quit any older copy before installing. Open **PTZ Thief** and look for the lime camera mask in the header. The operator guide shows version 0.7.0. **Prompter** and **Clock** appear next to **Monitor**. Both work without the BIG Studio launcher, a camera, a bridge or Companion.
 
 1. Choose **Prompter**. Clear the sample, paste your own script or choose **Import .txt**. Use plain text up to 60,000 characters. Edits pause the prompter and return to the start. **Save .txt** exports a copy. To move a script from BIG Studio, save it there and import the file here.
 2. Adjust text size, reading line, speed and mirror settings. Use **Play** and **Pause**. Outside the editor, press Space to toggle playback, up or down to change speed and left or right to move between paragraphs. Word speed is an estimate. Check text orientation on the glass.
@@ -63,18 +63,18 @@ Choose **Control → Preset times**. Enter the camera ID, choose a destination f
 1. Choose **Control → Setup check**. Both installers include the private runtime, the Blackmagic ATEM Switchers SDK 10.4 interfaces and PTZ Thief helpers. No development kit or Terminal session is needed.
 2. For missing components, use [Blackmagic setup](#blackmagic-setup). Follow [Sony and ATEM setup](CONTROLLER-ATEM.md) to check registration and electronic focus.
 3. Save the Sony, RavenEye and ATEM routes in **Rig setup** and the measured range under **Lens marks**. Verify each path on this machine. Confirm Sony group 1 camera 5 and ATEM input 6 independently. Use **Rehearsal** if you are offline.
-4. With the rig off air and clear, close Ronin and the previous control service. Choose **Control → Start built-in bridge**. Review the destinations and confirm only after verifying the current lens mounting and electronic focus baseline. Connecting starts disarmed. **Disconnect** closes the engine. Use **Escape** to request a stop and disarm.
-5. On Mac, check that ATEM Thunderbolt Out shows Camera 6 and choose **Connect picture** while stopped. Allow camera access for the frame helper if prompted. The app never switches ATEM outputs. Windows x64 includes the experimental COM focus path. Thunderbolt pictures and picture-based verification are Mac only.
+4. With the rig off air and clear, close Ronin and the previous control service. Choose **Control → Connect**. Review the destinations and confirm only after verifying the current lens mounting and electronic focus baseline. Connecting starts disarmed. **Disconnect** closes the engine. Use **Escape** to request a stop and disarm.
+5. Check the automatic Mac Thunderbolt picture or choose **Webcam / ATEM USB** while stopped. Verify Camera 6. Allow camera access for the frame helper if prompted. The app never switches ATEM outputs. Windows x64 includes the experimental COM focus path. Thunderbolt pictures and picture-based verification are Mac only.
 
-Use the [Studio guide](BRIDGE.md) for supervised checks. **Connect to running bridge** is optional for a separately managed installation on the same computer. Use just one owner.
+Use the [Studio guide](BRIDGE.md) for supervised checks. **Connect** automatically checks for a matching running service first. Use just one owner.
 
 ## Recall lab
 
-Choose **Control → Recall lab**. Enter the change in raw pan, tilt and zoom counts and select a profile. Use a saved offline preset time or leave the time blank for automatic planning. Compare **Together** with **Separate**. The curve shows relative zoom speed. Run simulation never sends camera commands. Live timed travel remains unverified.
+Choose **Control → Advanced tools → Recall lab**. Enter the change in raw pan, tilt and zoom counts and select a profile. Use a saved offline preset time or leave the time blank for automatic planning. Compare **Together** with **Separate**. The curve shows relative zoom speed. Run simulation never sends camera commands. Live timed travel remains unverified.
 
 ## First five minutes
 
-1. **Try Control → Rehearsal.** Start the rehearsal, arm it, choose a direction, then press Escape. Check that the display returns to Disarmed. Disconnect. In Monitor, choose the source. Local bridge is the default. Offline means the app has no usable status from this computer. Choose **Explore demo** for generated signals. Return using the source button at the top right.
+1. **Try Control → Advanced tools → Rehearsal.** Start the rehearsal, arm it, choose a direction, then press Escape. Check that the display returns to Disarmed. Disconnect. In Monitor, choose the source. Local bridge is the default. Offline means the app has no usable status from this computer. Choose **Explore demo** for generated signals. Return using the source button at the top right.
 2. **Open Rig setup.** Choose New rig, Import for a .bigptz.json file, or Read from bridge to prepare a new draft from reported fields. Give each mounting a unique rig name. Check the selected physical lens yourself.
 3. **Identify each network.** For RavenEye alone, leave Sony and ATEM text fields blank. Choose the existing local adapter for each used path or enter its service label manually. Enter the RavenEye peer and control port. For Sony, add the computer’s receiving address, the controller IPv4, group and camera. For a separate ATEM bridge plan, add the switcher and actual HDMI input. The suggested ports are 52381 and 9005. Confirm both locally. The bridge does not report its RavenEye port.
 4. **Check routes.** The app asks the OS which source address it would use. If a route differs, check that adapter and its assigned network with your technician. A match says nothing about port ownership, firewall rules, device responses or controller registration. The app changes no OS settings.

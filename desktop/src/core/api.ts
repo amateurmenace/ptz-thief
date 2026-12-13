@@ -22,7 +22,6 @@ export type API = {
     axis: number[][]
     tests: null | { tracked: { within: number; count: number }; fixed: { within: number; count: number } }
   }>
-  attach: () => Promise<boolean>
   detach: () => Promise<Outcome>
   studioStatus: () => Promise<StudioFrame>
   studioAction: (input: { command: Command; stamp: string; at: number }) => Promise<Outcome>

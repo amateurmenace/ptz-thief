@@ -299,3 +299,111 @@ if sys.platform=="win32":
     import ctypes
     assert ctypes.sizeof(ctypes.c_void_p)==8
     assert ctypes.WinDLL('ole32').CoCreateInstance
+time.time = trace_clock.read
+# Same bridge, status watchdog and packet encoder. Only the physical response
+# is simulated. Test both request origins, a long zoom span and each axis.
+from bigptz.visca import INQUIRY, TALLY_OFF, unpack
+with tempfile.TemporaryDirectory() as folder:
+    peer, sony = FakePeer(), FakeSony()
+    s=Studio(dict(args, storage=folder, marks=dict(start=0,end=4000,wide=430,tele=3800)))
+    s.c.atem=focus=Focus()
+    s.open()
+    c=s.c
+    seq=0
+    raw=430
+    angles=[10,15,0]
+    index=0
+    pulse=None
+    def packet(payload, kind=COMMAND):
+        global seq
+        seq+=1
+        return s.rx.handle(pack(kind,seq,bytes.fromhex(payload) if isinstance(payload,str) else payload),("192.0.2.20",12345))
+
+    def advance(count, *, polls=True, page=True, wrong=False):
+        global raw, index, pulse
+        for _ in range(count):
+            index+=1
+            s.checked=time.monotonic()
+            if polls and index%12==0:
+                assert unpack(packet('81090400ff', INQUIRY)[0])[2]==bytes.fromhex("905002ff")
+            if index%45==0:
+                s.link.axes.add(time.monotonic(),tuple(angles))
+            peer.zoom(s.link.sid,raw)
+            s.tick()
+            if page and index%6==0:
+                s.dispatch('/status',{})
+            if getattr(s.transport,"zoom_target",None) is not None:
+                raw=s.transport.zoom_target
+            if c.testing and c.run.state=="moving" and pulse!=c.run.sent:
+                pulse=c.run.sent
+                _,axis,sign=c.run.direction
+                angles[axis]+=(-1 if wrong else 1)*sign*6
+            time.sleep(.02)
+
+    try:
+        packet(TALLY_ON)
+        advance(160)
+        s.dispatch('/sony/start',{})
+        advance(190,polls=False)
+        assert c.armed and not c.active
+        assert len(packet('8101040722ff'))==1 and not c.active
+        advance(15)
+        assert not s.rx.status()['await_poll']
+        assert "zoom" in c.interlock
+        packet('8101040700ff')
+        assert not c.interlock
+        s.dispatch('/presets/1/store',{})
+        angles[:2]=[22,21]
+        raw=2057
+        advance(180)
+        s.dispatch('/presets/2/store',{})
+        assert c.presets.shots["2"]["zoom_raw"]==2057
+        blocked(lambda:s.dispatch('/presets/3/recall',{}),'empty')
+        s.dispatch('/presets/1/recall',{})
+        assert c.testing and c.run.number==1
+        advance(1750)
+        assert c.run.passed and c.armed and not c.active, (c.reason,c.run.state,raw,angles)
+        assert raw==430 and angles==[10,15,0]
+        assert len(packet("8101043f0201ff"))==2
+        assert c.testing and c.run.number==2
+        packet("8101043f0201ff")
+        advance(1750)
+        assert c.run.passed and c.armed and not c.active, (c.reason,c.run.state,raw,angles)
+        assert raw==2057 and angles==[22,21,0] and not focus.commands
+        packet('8101043f0200ff')
+        advance(45)
+        assert c.testing and c.active
+        s.dispatch('/stop',{})
+        assert not c.armed and not c.active and not c.testing
+        advance(170)
+        s.dispatch('/sony/start',{})
+        s.dispatch('/presets/1/recall',{})
+        advance(45)
+        advance(55,page=False)
+        assert not c.armed and not c.active and not c.testing
+        advance(170)
+        s.dispatch('/sony/start',{})
+        s.dispatch('/presets/1/recall',{})
+        packet(TALLY_OFF)
+        advance(20)
+        assert not c.armed and not c.testing and s.rx.status()['idle_polls']>0
+        packet(TALLY_ON)
+        advance(170)
+        s.dispatch('/sony/start',{})
+        old=c.presets.shots['1']
+        old['session']=-1
+        blocked(lambda:s.dispatch('/presets/1/recall',{}),'reference')
+        s.dispatch('/stop',{})
+        s.dispatch('/sony/start',{'same_mount':True})
+        s.dispatch('/presets/1/recall',{})
+        advance(1450,wrong=True)
+        assert not c.armed and not c.testing and 'response' in c.reason, c.reason
+        old['revision']='changed'
+        advance(185)
+        s.dispatch('/sony/start',{})
+        blocked(lambda:s.dispatch('/presets/1/recall',{}),'lens')
+        advance(3050,polls=False)
+        assert not c.armed and c.reason=='Controller silent'
+        print("PASS · app and VISCA recall with simulated feedback, long zoom, idle and interruption")
+    finally:
+        s.close()

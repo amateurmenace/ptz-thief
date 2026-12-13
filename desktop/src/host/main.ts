@@ -7,6 +7,8 @@ import { offlineTimes } from '../core/transitions.ts'
 import { fetchInstaller } from './vendor.ts'
 import { install, SetupError } from './packages.ts'
 import { missing, sizeGB, type InstallStatus } from '../core/drivers.ts'
+import { compatible } from '../core/studio.ts'
+import { differences } from '../core/status.ts'
 import { Studio } from './studio.ts'
 import { Embedded, drivers, legacyRelay, lab } from './embedded.ts'
 import { createHash } from 'node:crypto'
@@ -198,14 +200,37 @@ function register() {
   })
   handle('integrate', async () => {
     const active = () => !win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized()
-    if (testing || smoke || !active() || saving || dirty || connecting || studio || engine || computing)
+    if (
+      smoke ||
+      (testing ? port === 8765 || port < 1024 : !active()) ||
+      saving ||
+      dirty ||
+      connecting ||
+      studio ||
+      engine ||
+      computing
+    )
       return 'Finish editing and disconnect other sessions first.'
     connecting = true
     let pipe: Embedded | undefined
     try {
       const library = await readLibrary(file)
       const rig = library.rigs.find((r) => r.id === library.selected)
-      if (!rig?.marks) return 'Save the rig and measured lens marks first.'
+      const found = await poll(port, 1100)
+      if ('status' in found) {
+        if (!compatible(found.status))
+          return 'A different service is running on the bridge port. Open Monitor to check it.'
+        const mismatch = rig ? differences(rig.plan, found.status) : []
+        if (mismatch.length)
+          return 'Running bridge differs from this rig. Check ' + mismatch.join(', ') + ' in Rig setup.'
+        if (!testing && !active()) return 'Return to Control and click Connect.'
+        studio = new Studio(port, () => testing || active())
+        return 'joined'
+      }
+      if (found.error !== 'offline')
+        return 'The bridge port is busy or unresponsive. Check Monitor. No second bridge was started.'
+      if (testing) return 'Finish editing and disconnect other sessions first.'
+      if (!rig?.marks) return 'Open Guided setup to save this rig and its measured lens marks.'
       const { marks } = rig
       const plan = planSchema.parse(rig.plan)
       if (plan.sony_group !== 1 || plan.sony_slot !== 5 || plan.atem_input !== 6)
@@ -222,7 +247,7 @@ function register() {
       const decision = await dialog.showMessageBox(win, {
         type: 'warning',
         title: 'PTZ Thief',
-        message: 'Start the built-in bridge for ' + plan.site + '?',
+        message: 'Connect to ' + plan.site + ' with controls off?',
         detail: [
           'Sony 01-05 · ' +
             plan.sony_controller_ip +
@@ -239,13 +264,16 @@ function register() {
             ' to ' +
             marks.tele,
           'ATEM Mini Extreme ISO G2 ' + plan.atem_ip + ' · HDMI 6',
-          'Confirm Ronin is closed, the prior bridge has stopped, this lens and its range are verified, and Camera 6 lens focus works through ATEM. Keep a physical stop within reach.',
+          'Confirm Ronin is closed, this rig is free, this lens and its range are verified, and Camera 6 lens focus works through ATEM. Keep a physical stop within reach.',
         ].join('\n'),
         buttons: ['Cancel', 'Confirm and connect disarmed'],
         defaultId: 0,
         cancelId: 0,
       })
       if (decision.response !== 1) return 'Connection cancelled.'
+      const recheck = await poll(port, 650)
+      if (!('error' in recheck) || recheck.error !== 'offline')
+        return 'The bridge changed while you were confirming. Click Connect again.'
       const routes = await paths(plan, true, await adapters(), undefined, true)
       if (!active() || !isDeepStrictEqual(relay, await findRelay()))
         return 'Connection changed. Check the rig and retry.'
@@ -276,23 +304,6 @@ function register() {
       await pipe?.close()
       connecting = false
     }
-  })
-  handle('attach', () => {
-    if (
-      smoke ||
-      connecting ||
-      engine ||
-      saving ||
-      dirty ||
-      studio ||
-      (testing && (port === 8765 || port < 1024))
-    )
-      return false
-    studio = new Studio(
-      port,
-      () => testing || (!win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized()),
-    )
-    return true
   })
   handle('detach', async () => {
     const active = studio
@@ -571,8 +582,21 @@ function register() {
   })
 }
 async function launch() {
-  session.defaultSession.setPermissionRequestHandler((_wc, _p, cb) => cb(false))
-  session.defaultSession.setPermissionCheckHandler(() => false)
+  // Only the Studio window may use a video input. Never grant audio or display capture.
+  const viewer = (wc: Electron.WebContents | null) =>
+    !!studio && !!win && !win.isDestroyed() && wc === win.webContents && wc.getURL() === url
+  session.defaultSession.setPermissionRequestHandler((wc, p, cb, details) =>
+    cb(
+      viewer(wc) &&
+        p === 'media' &&
+        'mediaTypes' in details &&
+        details.mediaTypes?.length === 1 &&
+        details.mediaTypes[0] === 'video',
+    ),
+  )
+  session.defaultSession.setPermissionCheckHandler(
+    (wc, p, _origin, details) => viewer(wc) && p === 'media' && details.mediaType === 'video',
+  )
   session.defaultSession.on('will-download', (event) => event.preventDefault())
   protocol.handle('ptz', async (req) => {
     const match = /^ptz:\/\/app\/([a-zA-Z0-9_-]+\.([a-z0-9]+))$/.exec(
@@ -710,7 +734,7 @@ async function launch() {
     const bridgeScreen = await win.webContents.executeJavaScript(`new Promise(resolve=>{
        document.querySelector('nav button')?.click()
        const tick=setInterval(()=>{
-         if(document.querySelector('button.connect-bridge')?.textContent.includes('Connect to running bridge')){
+         if(document.querySelector('button.connect-bridge')?.textContent.includes('Connect')){
            clearInterval(tick)
            resolve(typeof window.ptz.studioStatus==='function' && typeof window.ptz.picture==='function')
          }

@@ -8,9 +8,9 @@ A desktop control room for a Sony RM-IP500, DJI RS 3 Pro with RavenEye and a Bla
 
 ## First run
 
-The 0.6.2 source preview adds **Control → Guided setup**, a Mac Local Network permission check, read-only HDMI 6 support checks and **Download & install** for missing Blackmagic components and a **Sony controller & ATEM setup** checklist. The linked 0.6.0 release offers manual download links. Review official installer prompts before making any system changes.
+The 0.7.0 source preview adds automatic bridge selection, connection checks, live graphs, webcam preview, supervised position recall, **Control → Guided setup**, a Mac Local Network permission check, read-only HDMI 6 support checks and **Download & install** for missing Blackmagic components and a **Sony controller & ATEM setup** checklist. The linked 0.6.0 release offers manual download links. Review official installer prompts before making any system changes.
 
-Open **Control → Setup check** to see which components the computer has. **Rehearsal** and **Recall lab** work offline. For a commissioned rig, save the routes and measured lens marks, then choose **Start built-in bridge**. It connects disarmed. There is no separate Python or server installation.
+Open **Control → Setup check** to see which components the computer has. **Rehearsal** and **Recall lab** work offline. For a commissioned rig, save the routes and measured lens marks, then choose **Connect**. It connects disarmed. There is no separate Python or server installation.
 
 | Function | macOS 14+ universal | Windows x64 |
 | --- | --- | --- |
@@ -18,6 +18,7 @@ Open **Control → Setup check** to see which components the computer has. **Reh
 | Direct Sony input or optional local Companion relay | Included | Included |
 | RavenEye pan, tilt and motor zoom | Experimental | Experimental |
 | ATEM HDMI 6 electronic focus and one-push AF | Requires ATEM Switchers | Requires ATEM Switchers, experimental COM adapter |
+| Webcam preview and numeric recall | Experimental | Experimental |
 | Thunderbolt preview, snapshots and picture-qualified recall | Requires Desktop Video and compatible Thunderbolt hardware | Unavailable |
 
 **0.6.0 is an unsigned engineering preview.** Keep hardware tests attended and off air. Use the physical controls to verify stopping. Real-device acceptance of these packaged builds is pending. The fast timed planner is available for simulation. Live recall uses a separate supervised procedure.

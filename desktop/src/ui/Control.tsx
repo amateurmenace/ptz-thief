@@ -24,7 +24,7 @@ import {
 import { Guide } from './Guide.tsx'
 import type { EditorProps } from './Setup.tsx'
 import type { Rig } from '../core/profile.ts'
-import { slot } from '../core/profile.ts'
+import { slot, routes, routeKeys, type RouteCheck } from '../core/profile.ts'
 import type { Action, Result, Start } from '../core/engine.ts'
 import { report, sample, type Status, type Sample } from '../core/status.ts'
 import type { Frame } from './feed.ts'
@@ -38,7 +38,7 @@ type Props = {
   clearIssue: () => void
   issue: string
   ready: boolean
-  attach: (embedded?: boolean) => void
+  attach: () => Promise<void>
   checking: (active: boolean) => void
   rig?: Rig
   feed: Frame
@@ -63,10 +63,16 @@ export function Control({
     clearIssue()
     walk(at)
   }
-  function startStudio(embedded: boolean) {
+  const [finding, find] = useState(false)
+  async function startStudio() {
+    find(true)
     say('')
     clearIssue()
-    attach(embedded)
+    try {
+      await attach()
+    } finally {
+      find(false)
+    }
   }
   const [tools, tool] = useState<'check' | 'lab' | null>(null)
   const [moduleHelp, help] = useState(false)
@@ -209,6 +215,21 @@ export function Control({
     }
   }, [active])
   const problem = error || issue
+  const [checks, results] = useState<RouteCheck[]>([])
+  useEffect(() => {
+    results([])
+    if (!issue || !plan || issue === 'Connection cancelled.' || active) return
+    let stale = false
+    void window.ptz
+      .check(plan)
+      .then((rows) => {
+        if (!stale) results(rows)
+      })
+      .catch(() => {})
+    return () => {
+      stale = true
+    }
+  }, [issue, plan, active])
   const alert = problem && (
     <Notice tone="bad">
       {problem}
@@ -243,7 +264,7 @@ export function Control({
         <div className="pagehead">
           <div>
             <h1>Control room</h1>
-            <p>Choose a session for this computer</p>
+            <p>Camera control and saved shots</p>
           </div>
           <div className="actions">
             <button onClick={() => times(true)} disabled={pending}>
@@ -253,235 +274,264 @@ export function Control({
             <button onClick={setup} disabled={pending}>
               <SlidersHorizontal /> Rig setup
             </button>
-            <button className="connect-bridge" onClick={() => startStudio(false)} disabled={pending}>
-              <Radio /> Connect to running bridge
-            </button>
           </div>
         </div>
-        <section className="studio-entry">
-          <div>
-            <b>Studio · Sony 01-05</b>
-            {rig ? (
-              <p>Pan, tilt, motor zoom, HDMI 6 focus and presets</p>
-            ) : (
-              <p className="guide-callout">
-                Start with Guided setup to connect your first rig, one device at a time.
+        <section className="connect-home panel">
+          <div className="home-line">
+            <div>
+              <div className="kicker">
+                <Radio /> Studio · Sony 01-05
+              </div>
+              <h2>{rig?.plan.site || 'Connect your rig'}</h2>
+              <p>
+                {rig
+                  ? 'PTZ Thief finds the bridge on this computer or starts one for you.'
+                  : 'First time here? Use Guided setup to save your rig. If your bridge is already running, click Connect.'}
               </p>
-            )}
+            </div>
+            <button
+              className="primary connect-bridge"
+              disabled={pending || finding || editor.busy}
+              onClick={startStudio}
+            >
+              <Power />
+              {finding ? 'Checking…' : 'Connect'}
+            </button>
           </div>
+          <div className="connect-steps">
+            <div>
+              <b>01　Connect</b>
+              <p>Close Ronin. Keep the controller centered. Connecting won’t arm the rig.</p>
+            </div>
+            <div>
+              <b>02　Check connections</b>
+              <p>Look for the picture. Select group 1, camera 5 on the Sony. Check for yellow.</p>
+            </div>
+            <div>
+              <b>03　Arm controls</b>
+              <p>Check clearance, then arm once for joystick, zoom, focus and preset recall.</p>
+            </div>
+          </div>
+        </section>
+        <div className="home-tools">
           <button
-            className={rig ? 'guided-button' : 'primary'}
-            disabled={pending || !canGuide || editor.busy}
+            className="guided-button"
+            disabled={pending || !canGuide || editor.busy || finding}
             onClick={() => showGuide()}
           >
-            <ListChecks />
-            Guided setup
-          </button>
-          <button disabled={pending} onClick={() => tool('lab')}>
-            Recall lab
+            <ListChecks /> Guided setup
           </button>
           <button disabled={pending} onClick={() => tool('check')}>
             Setup check
           </button>
           <button
-            className={rig ? 'primary' : ''}
-            disabled={pending || !!feed.status?.armed}
-            onClick={() => startStudio(true)}
+            disabled={pending}
+            onClick={() => {
+              result('')
+              help(true)
+            }}
           >
-            <Power />
-            Start built-in bridge
+            <Cable /> Set up Companion
           </button>
-        </section>
+        </div>
         {guide !== null && <Guide {...editor} first={guide} close={() => walk(null)} />}
         {tools === 'check' && <SetupCheck close={() => tool(null)} />}
         {tools === 'lab' && <Lab close={() => tool(null)} />}
         {alert}
+        {issue && checks.length === 3 && (
+          <section className="panel connections">
+            <h2>Network paths</h2>
+            {checks.map((row, i) => (
+              <div key={routeKeys[i]} className={'connection-row ' + (row.ok ? '' : 'attention')}>
+                <Dot on={row.ok} />
+                <b>{routes[routeKeys[i]].name}</b>
+                <span>{row.ok ? 'Route via ' + row.device + ' · ' + row.source : row.reason}</span>
+              </div>
+            ))}
+            <p>
+              These checks show where the computer will send traffic. Connect again to confirm equipment
+              replies.
+            </p>
+          </section>
+        )}
         {feed.status?.armed && (
           <Notice tone="bad">Stop the external session before entering a rehearsal.</Notice>
         )}
-        <div className="desk">
-          <section className="mode-list">
-            {(
-              [
-                ['bench', 'Rehearsal', 'Try the controls without connecting to equipment.', Play],
+        <details className="advanced-tools">
+          <summary>Advanced tools · Rehearsal and individual device tests</summary>
+          <p>
+            These standalone test modes run separately. For normal use, close this section and click Connect
+            above.
+          </p>
+          <button disabled={pending} onClick={() => tool('lab')}>
+            Recall lab
+          </button>
+          <div className="desk">
+            <section className="mode-list">
+              {(
                 [
-                  'manual',
-                  'RavenEye',
-                  'Step pan and tilt. Enable physical zoom with verified marks.',
-                  Move,
-                ],
-                [
-                  'joystick',
-                  'Sony joystick',
-                  'Pan, tilt and optional zoom. Use a dedicated port or share through Companion.',
-                  Joystick,
-                ],
-              ] as const
-            ).map(([id, title, detail, Icon]) => (
-              <button
-                key={id}
-                aria-pressed={mode === id}
-                disabled={pending}
-                onClick={() => {
-                  if (id !== mode) select('checking')
-                  setMode(id)
-                  say('')
-                  verify(false)
-                  include(false)
-                }}
-              >
-                <Icon />
-                <div>
-                  {title}
-                  <p>{detail}</p>
-                </div>
-              </button>
-            ))}
-            <div className="relay-info">
-              <button
-                className="bare"
-                disabled={pending}
-                onClick={() => {
-                  result('')
-                  help(true)
-                }}
-              >
-                <Cable />
-                Set up Companion
-              </button>
-              <span className="hint">Optional · Same computer</span>
-            </div>
-            <p className="hint">
-              Studio includes the bridge. Use Connect to running bridge only for a separately managed
-              session.
-            </p>
-          </section>
-          <section className="panel prepare">
-            <div className="kicker">
-              <Shield />
-              {bench ? 'Isolated simulation' : 'Experimental hardware'}
-            </div>
-            <h2>{bench ? 'Practice a short move' : plan?.site || 'Select a saved rig'}</h2>
-            {bench ? (
-              <>
-                <p>
-                  Run the same timing and stop logic with a virtual camera. You’ll see your commands on the
-                  traces. No device sockets open.
-                </p>
-                <Data
-                  items={[
-                    ['Arm window', '30 seconds'],
-                    ['Single step', '150 ms'],
-                    ['Stop and disarm', 'Escape'],
-                  ]}
-                />
-              </>
-            ) : !rig ? (
-              <p>
-                Save a profile in Rig setup. Verify the camera, connections and lens on this computer before
-                continuing.
-              </p>
-            ) : (
-              <>
-                <Data
-                  items={[
-                    ['Lens', rig.plan.lens],
-                    ['RavenEye', rig.plan.wifi_label + ' · ' + rig.plan.raveneye_peer],
-                    ...(direct
-                      ? [
-                          [
-                            'Sony ' + slot(rig.plan),
-                            rig.plan.visca_bind_ip + ' · UDP ' + rig.plan.visca_udp_port,
-                          ] as [string, string],
-                        ]
-                      : []),
-                  ]}
-                />
-                {direct && !missingSony && (
-                  <div className="selected-path">
-                    <Cable />
-                    <div>
-                      <strong>
-                        {route === 'companion'
-                          ? 'Companion relay detected'
-                          : route === 'direct'
-                            ? 'Direct VISCA'
-                            : route === 'invalid'
-                              ? 'Check Companion'
-                              : 'Checking Sony route…'}
-                      </strong>
-                      <p>
-                        {route === 'companion'
-                          ? 'PTZ Thief will request a share of Companion’s socket.'
-                          : route === 'direct'
-                            ? 'This UDP port must be free. If Companion owns it, set up the relay before connecting.'
-                            : route === 'invalid'
-                              ? 'Review the relay connection in Companion before proceeding.'
-                              : 'Searching for a matching local relay.'}
-                      </p>
-                    </div>
+                  ['bench', 'Rehearsal', 'Try the controls without connecting to equipment.', Play],
+                  [
+                    'manual',
+                    'RavenEye',
+                    'Step pan and tilt. Enable physical zoom with verified marks.',
+                    Move,
+                  ],
+                  [
+                    'joystick',
+                    'Sony joystick',
+                    'Pan, tilt and optional zoom. Use a dedicated port or share through Companion.',
+                    Joystick,
+                  ],
+                ] as const
+              ).map(([id, title, detail, Icon]) => (
+                <button
+                  key={id}
+                  aria-pressed={mode === id}
+                  disabled={pending}
+                  onClick={() => {
+                    if (id !== mode) select('checking')
+                    setMode(id)
+                    say('')
+                    verify(false)
+                    include(false)
+                  }}
+                >
+                  <Icon />
+                  <div>
+                    {title}
+                    <p>{detail}</p>
                   </div>
-                )}
-                {missingSony ? (
-                  <Notice>
-                    Enter the Sony controller and computer addresses in Rig setup for a joystick session.
-                  </Notice>
-                ) : occupied ? (
-                  <Notice tone="bad">
-                    {feed.status
-                      ? 'An external bridge is running. Use Monitor or arrange a handoff.'
-                      : 'Waiting for a clear bridge port. Check Monitor before switching.'}
-                  </Notice>
-                ) : (
-                  <>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={handoff}
-                        disabled={pending}
-                        onChange={(e) => verify(e.target.checked)}
-                      />
-                      I have control of this rig. Ronin is closed. Pan, tilt and stop were verified.
-                    </label>
-                    {rig.marks ? (
+                </button>
+              ))}
+            </section>
+            <section className="panel prepare">
+              <div className="kicker">
+                <Shield />
+                {bench ? 'Isolated simulation' : 'Experimental hardware'}
+              </div>
+              <h2>{bench ? 'Practice a short move' : plan?.site || 'Select a saved rig'}</h2>
+              {bench ? (
+                <>
+                  <p>
+                    Run the same timing and stop logic with a virtual camera. You’ll see your commands on
+                    the traces. No device sockets open.
+                  </p>
+                  <Data
+                    items={[
+                      ['Arm window', '30 seconds'],
+                      ['Single step', '150 ms'],
+                      ['Stop and disarm', 'Escape'],
+                    ]}
+                  />
+                </>
+              ) : !rig ? (
+                <p>
+                  Save a profile in Rig setup. Verify the camera, connections and lens on this computer
+                  before continuing.
+                </p>
+              ) : (
+                <>
+                  <Data
+                    items={[
+                      ['Lens', rig.plan.lens],
+                      ['RavenEye', rig.plan.wifi_label + ' · ' + rig.plan.raveneye_peer],
+                      ...(direct
+                        ? [
+                            [
+                              'Sony ' + slot(rig.plan),
+                              rig.plan.visca_bind_ip + ' · UDP ' + rig.plan.visca_udp_port,
+                            ] as [string, string],
+                          ]
+                        : []),
+                    ]}
+                  />
+                  {direct && !missingSony && (
+                    <div className="selected-path">
+                      <Cable />
+                      <div>
+                        <strong>
+                          {route === 'companion'
+                            ? 'Companion relay detected'
+                            : route === 'direct'
+                              ? 'Direct VISCA'
+                              : route === 'invalid'
+                                ? 'Check Companion'
+                                : 'Checking Sony route…'}
+                        </strong>
+                        <p>
+                          {route === 'companion'
+                            ? 'PTZ Thief will request a share of Companion’s socket.'
+                            : route === 'direct'
+                              ? 'This UDP port must be free. If Companion owns it, set up the relay before connecting.'
+                              : route === 'invalid'
+                                ? 'Review the relay connection in Companion before proceeding.'
+                                : 'Searching for a matching local relay.'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                  {missingSony ? (
+                    <Notice>
+                      Enter the Sony controller and computer addresses in Rig setup for a joystick session.
+                    </Notice>
+                  ) : occupied ? (
+                    <Notice tone="bad">
+                      {feed.status
+                        ? 'An external bridge is running. Use Monitor or arrange a handoff.'
+                        : 'Waiting for a clear bridge port. Check Monitor before switching.'}
+                    </Notice>
+                  ) : (
+                    <>
                       <label>
                         <input
                           type="checkbox"
+                          checked={handoff}
                           disabled={pending}
-                          checked={zoom}
-                          onChange={(e) => include(e.target.checked)}
+                          onChange={(e) => verify(e.target.checked)}
                         />
-                        Enable zoom. I verified the motor, lens, direction and limits on this mounting (wide{' '}
-                        {rig.marks.wide}, tele {rig.marks.tele}).
+                        I have control of this rig. Ronin is closed. Pan, tilt and stop were verified.
                       </label>
-                    ) : (
-                      <small>Zoom stays disabled until you save and verify lens marks.</small>
-                    )}
-                    {direct && (
-                      <p>
-                        Only for a dedicated, trusted controller network. Select camera {slot(rig.plan)} and
-                        center the controls. Arm only after confirming the selected input.
-                      </p>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-            <button
-              className="primary"
-              disabled={
-                pending ||
-                !!feed.status?.armed ||
-                (!bench && (!rig || !handoff || occupied || missingSony || missingInput))
-              }
-              onClick={connect}
-            >
-              <Power />
-              {pending ? 'Starting…' : bench ? 'Start rehearsal' : 'Connect disarmed'}
-            </button>
-            <small>Starts disarmed every time. Disconnect before changing profiles.</small>
-          </section>
-        </div>
+                      {rig.marks ? (
+                        <label>
+                          <input
+                            type="checkbox"
+                            disabled={pending}
+                            checked={zoom}
+                            onChange={(e) => include(e.target.checked)}
+                          />
+                          Enable zoom. I verified the motor, lens, direction and limits on this mounting
+                          (wide {rig.marks.wide}, tele {rig.marks.tele}).
+                        </label>
+                      ) : (
+                        <small>Zoom stays disabled until you save and verify lens marks.</small>
+                      )}
+                      {direct && (
+                        <p>
+                          Only for a dedicated, trusted controller network. Select camera {slot(rig.plan)}{' '}
+                          and center the controls. Arm only after confirming the selected input.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+              <button
+                className="primary"
+                disabled={
+                  pending ||
+                  !!feed.status?.armed ||
+                  (!bench && (!rig || !handoff || occupied || missingSony || missingInput))
+                }
+                onClick={connect}
+              >
+                <Power />
+                {pending ? 'Starting…' : bench ? 'Start rehearsal' : 'Connect disarmed'}
+              </button>
+              <small>Starts disarmed every time. Disconnect before changing profiles.</small>
+            </section>
+          </div>
+        </details>
         {timing && <OfflineTimes close={() => times(false)} />}
         {moduleHelp && (
           <Dialog title="Companion relay" close={() => help(false)}>

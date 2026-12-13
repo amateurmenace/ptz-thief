@@ -1,15 +1,13 @@
-# PTZ Thief 0.6.2 · Guided setup and Mac network access
+# PTZ Thief 0.7.0 · One Connect button and position recall
 
-Download **PTZ-Thief-0.6.2-macOS-universal.dmg** for Apple silicon or Intel Macs on macOS 14+, or **PTZ-Thief-0.6.2-Windows-x64-Setup.exe** for Windows 10/11 x64. The desktop installers include the engine, private Python runtime, ATEM SDK interface files and optional Companion module.
+Download **PTZ-Thief-0.7.0-macOS-universal.dmg** for Apple silicon or Intel Macs on macOS 14+, or **PTZ-Thief-0.7.0-Windows-x64-Setup.exe** for Windows 10/11 x64. The desktop installers include the engine, private Python runtime, ATEM SDK interface files and optional Companion module.
 
-Start with **Control → Guided setup**. Review an existing rig with **Check saved connections** or follow eight steps to save a new one. Mac builds now use distinct launcher identifiers. Allow PTZ Thief in **Privacy & Security → Local Network** when prompted. The new read-only ATEM check confirms HDMI 6 focus capability on Mac. It never changes focus.
+1. Use **Control → Guided setup** for a new rig. Otherwise close Ronin and choose **Connect**. It looks for a compatible local bridge first. New sessions start with controls off.
+2. Check **Connections** and the preview. The built-in Mac session opens ATEM Thunderbolt automatically. For a webcam, select **Webcam / ATEM USB** and the device. Check the actual image. Webcam snapshots are local thumbnails.
+3. With the camera off air, 5 yellow, the lens and gimbal reference unchanged and the full path clear, select **Arm controls**. Watch pan, tilt, zoom and focus traces beside the picture.
+4. Store a shot with DIRECT RECALL off. Let feedback settle. Choose a saved number with DIRECT RECALL on or click a thumbnail while armed to move to that shot. The engine checks position between steps and verifies numeric arrival. The response controls and other settings sit below the shot strip.
+5. Press **Esc** or **Stop & disarm** before switching away. Idle pauses are handled separately from lost motion feedback. If camera 5 stays dark when deselected, expand the Sony signal details. Blue lamp behavior remains unverified.
 
-1. Open **Control → Setup check** and expand **Sony controller & ATEM setup**. For a missing component, **Download & install** retrieves ATEM Switchers 10.4 or, on compatible Macs, Desktop Video 16.6 from Blackmagic. PTZ Thief checks the download and opens the vendor installer. Review all system prompts. No detected software or firmware is updated. Complete installation on clean systems is pending verification.
-2. Choose **Rehearsal** to try motion offline or **Recall lab** to compare timing and tracking. Save each destination's requested time separately.
-3. On a commissioned rig, save the three routes and measured lens range. Close Ronin and any previous bridge. Choose **Start built-in bridge**. Studio connects disarmed. Disconnect closes the engine.
-
-Studio targets Sony 01-05, RS 3 Pro with RavenEye, and the Pocket 6K on ATEM Mini Extreme ISO G2 input 6. Zoom goes to the DJI motor. Electronic focus and supported one-push autofocus go to the ATEM. The app includes combined joystick motion, firm-stop tuning, preset storage, a prompter and studio clock.
-
-**Engineering preview for supervised off-air use.** The Mac image is ad hoc signed and unnotarized. Windows Setup has no publisher signature. Operating systems may block these files. Check SHA256SUMS.txt and follow local security policy. The packaged hardware paths require commissioning. Windows uses an experimental COM focus adapter. Thunderbolt preview, snapshots and picture-based verification require a compatible Mac. Timed trajectories run in simulation only. Live recall is limited to qualified checks with the operator present. A lost link can prevent a stop reaching the rig.
+**Engineering preview for supervised off-air use.** The Mac image is ad hoc signed and unnotarized. Windows Setup has no publisher signature. Operating systems may block these files. Check SHA256SUMS.txt and follow local security policy. The packaged hardware paths require commissioning. Windows uses an experimental COM focus adapter. Thunderbolt preview and picture-based verification require a compatible Mac. Timed trajectories run in simulation only. Direct recall has passed simulated feedback tests. Verify both input paths on the commissioned rig before use. A lost link can prevent a stop reaching the rig.
 
 See **INSTALL.md**, **CONTROLLER-ATEM.md** and **BRIDGE.md** alongside the installers.

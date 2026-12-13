@@ -40,6 +40,14 @@ const server = createServer(async (req, res) => {
   for await (const b of req) buf += b
   const data = JSON.parse(buf)
   hits.push({ path, data })
+  if (path === '/presets/2/recall') {
+    assert(s.armed)
+    s.presets.moving_to = 2
+    s.presets.phase = 'tele'
+    s.presets.store_ready = false
+    res.end(JSON.stringify(s.presets))
+    return
+  }
   if (path === '/sony/pictures/close') s.pictures = null
   else if (path === '/sony/pictures/open') s.pictures = original
   else if (path === '/sony/tuning') s.sony_control.tuning = data
@@ -124,7 +132,7 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
-  await button('Connect to running bridge').waitFor()
+  await button('Connect').waitFor()
   jpegs = (
     await page.evaluate(() =>
       [0, 1, 2, 3].map((i) => {
@@ -148,7 +156,7 @@ try {
       }),
     )
   ).map((s) => Buffer.from(s, 'base64'))
-  await button('Connect to running bridge').click()
+  await button('Connect').click()
   await text('Live').waitFor()
   // Thumbnail requests are intentionally lazy. Bring each shot into the
   // scrolling panel on smaller displays before asserting successful decode.
@@ -210,7 +218,7 @@ try {
     fall_ms: 15,
   })
   await shot('response')
-  await button('Arm Sony').click()
+  await button('Arm controls').click()
   await button('Rig clear · Arm').click()
   await text('Armed · 4:50').waitFor()
   await button('Presets').click()
@@ -219,7 +227,7 @@ try {
   await button('Store').click()
   await button('Preset 5').waitFor()
   await page.keyboard.press('Escape')
-  await button('Arm Sony').waitFor()
+  await button('Arm controls').waitFor()
   assert.equal(hits.at(-1).path, '/stop')
   await button('Start Sony recall').click()
   await button('Rig clear · Start').click()
@@ -237,8 +245,8 @@ try {
   ]
   await page.getByText(/Picture matched.*92% correlation/).waitFor()
   await shot('visual')
-  await button('Stop bridge Esc').click()
-  await button('Arm Sony').waitFor()
+  await button('Stop & disarm Esc').click()
+  await button('Arm controls').waitFor()
   const train = button('Check presets 1 and 2')
   const prepare = { ...s.pictures.plan, origin: [805, 129, 160, 2600] }
   const plan = s.pictures.plan
@@ -248,7 +256,7 @@ try {
     await button('Cancel check').waitFor()
   }
   const verifyStopped = async () => {
-    await button('Arm Sony').waitFor()
+    await button('Arm controls').waitFor()
     assert.equal(hits.at(-1).path, '/stop')
     const total = hits.length
     await page.waitForTimeout(540)
@@ -322,7 +330,7 @@ try {
       document.dispatchEvent(new Event('visibilitychange'))
     }, value)
   await hidden(true)
-  await button('Arm Sony').waitFor()
+  await button('Arm controls').waitFor()
   await hidden(false)
   await verifyStopped()
   await startPair()
@@ -359,7 +367,7 @@ try {
   assert(s.armed)
   s.armed = false
   s.axis_test.run = null
-  await button('Arm Sony').waitFor()
+  await button('Arm controls').waitFor()
   await button('Zoom').click()
   await page.getByLabel('Load range').selectOption('@Stage')
   await button('Save bridge limits').click()
@@ -368,8 +376,71 @@ try {
   assert.equal(hits.at(-1).data.range_name, 'Stage')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(960, 700))
   await shot('studio-compact')
+  await button('Presets').click()
+  s.presets.direct_supported = true
+  s.sony.activity.power_polls = 8
+  s.sony.activity.idle_polls = 2
+  await page.getByText(/Arm controls to recall/).waitFor()
+  const beforeRecall = hits.length
+  await button('Preset 2').click()
+  assert.equal(hits.length, beforeRecall)
+  assert.equal(await page.locator('.trace svg').count(), 4)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await verifyPictures([1, 2, 3])
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shot('new-home')
+  await button('Arm controls').click()
+  await button('Rig clear · Arm').click()
+  await text('Armed · 4:50').waitFor()
+  await button('Preset 2').click()
+  await page.getByText(/Moving to shot 02/).waitFor()
+  assert.equal(hits.at(-1).path, '/presets/2/recall')
+  assert(await button('Preset 2').isDisabled())
+  await button('Stop & disarm Esc').click()
+  await button('Arm controls').waitFor()
+  s.presets.moving_to = null
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shot('new-studio')
+  // A synthetic webcam never opens the computer's physical inputs.
+  await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 480
+    canvas.height = 270
+    const g = canvas.getContext('2d')
+    const stream = canvas.captureStream(15)
+    window.fakeStream = stream
+    window.fakeTick = setInterval(() => {
+      g.fillStyle = 'green'
+      g.fillRect(0, 0, 480, 270)
+    }, 60)
+    const media = new EventTarget()
+    media.enumerateDevices = async () => [
+      { kind: 'videoinput', deviceId: 'test-webcam', label: 'ATEM USB Test' },
+    ]
+    media.getUserMedia = async (constraints) => {
+      if (constraints.audio !== false || constraints.video.deviceId.exact !== 'test-webcam') throw Error()
+      return stream
+    }
+    Object.defineProperty(navigator, 'mediaDevices', { value: media })
+  })
+  s.shot_keys = { 4: 'local-test-a' }
+  await page.getByLabel('Picture source').selectOption('webcam')
+  await page.locator('.view-screen video').waitFor()
+  await text('Live').waitFor()
+  await page.waitForTimeout(360)
+  s.shot_keys = { 4: 'local-test-b' }
+  await page.getByAltText('Webcam snapshot for preset 4').waitFor()
+  await page.getByLabel('Picture source').selectOption('thunderbolt')
+  await text('Live').waitFor()
+  assert.equal(
+    await page.evaluate(() => {
+      clearInterval(window.fakeTick)
+      return window.fakeStream.getVideoTracks()[0].readyState
+    }),
+    'ended',
+  )
   await button('Disconnect').click()
-  await button('Connect to running bridge').waitFor()
+  await button('Connect').waitFor()
   assert.deepEqual(errors, [])
   assert(!(await page.evaluate(() => document.querySelector('.view-screen'))))
   console.log(

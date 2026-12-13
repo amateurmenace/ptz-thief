@@ -28,13 +28,13 @@ function QuickSetup() {
           move camera 4 into slot 5.
         </li>
         <li>
-          <b>Connect disarmed.</b> Quit Ronin at handoff. Choose Control → Start built-in bridge. Check
-          routes. On a Mac, verify Thunderbolt Out shows Camera 6, then select Connect picture.
+          <b>Connect disarmed.</b> Quit Ronin at handoff. Choose Control → Connect. Check routes. On a Mac,
+          verify Thunderbolt Out shows Camera 6, or select Webcam / ATEM USB above the picture.
         </li>
         <li>
           <b>Try the controls.</b> Center the joystick and select group 1, camera 5. Check that 5 is yellow
-          and travel is clear. Choose Arm Sony. Try one small move and release. W widens, T tightens, FOCUS
-          adjusts the lens. Stop before switching cameras.
+          and travel is clear. Choose Arm controls. Try one small move and release. W widens, T tightens,
+          FOCUS adjusts the lens. Stop before switching cameras.
         </li>
       </ol>
     </details>

@@ -49,7 +49,8 @@ class RavenSession:
         self.zoom_raw = None
         # Several reports can arrive together. Keep enough history to check
         # elapsed time even when the three newest arrivals share a timestamp.
-        self.zoom_history = deque(maxlen=8)
+        # Retain a full settle window even at 50 reports per second.
+        self.zoom_history = deque(maxlen=64)
         self.axes = Reports()
         self.last_burst = None
         self.position_sequence = self.position_requested = None
@@ -64,7 +65,10 @@ class RavenSession:
     def log(self, event, **fields):
         if directory := self.cfg.get("storage"):
             with (directory / "raveneye.jsonl").open("a", encoding="utf8") as stream:
-                print(json.dumps(dict(t=time.time(), event=event, session=self.sid, **fields)), file=stream)
+                print(
+                    json.dumps(dict(t=time.time(), event=event, session=self.sid, **fields)),
+                    file=stream,
+                )
 
     def send(self, data):
         try:

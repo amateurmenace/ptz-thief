@@ -70,6 +70,7 @@ export const bridgeFields = {
   raveneye_recovery: z.object({ checking: flag, connecting: flag, reopen_in_s: n.nullish() }).nullish(),
   snapshot_slots: list.nullish(),
   snapshot_versions: z.record(z.string(), text).nullish(),
+  shot_keys: z.record(z.string(), text).nullish(),
   presets: z
     .object({
       saved: list,
@@ -81,6 +82,9 @@ export const bridgeFields = {
       reason: text.nullish(),
       last_event: text.nullish(),
       recall_available: flag.optional(),
+      direct_supported: flag.optional(),
+      moving_to: preset.nullish(),
+      phase: z.string().nullish(),
       position: xyz.nullish(),
       guide: z
         .object({
@@ -139,7 +143,7 @@ export type Check = (typeof checks)[number]
 export const command = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('transition'), number: preset, seconds: seconds.nullable() }),
   z.strictObject({ kind: z.enum(['open', 'close', 'arm', 'reports', 'reconnect']) }),
-  z.strictObject({ kind: z.enum(['store', 'guide', 'zoom-stop']), number: preset }),
+  z.strictObject({ kind: z.enum(['store', 'guide', 'zoom-stop', 'recall']), number: preset }),
   z.strictObject({ kind: z.literal('tune'), settings: tuning }),
   z.strictObject({ kind: z.literal('limits'), settings: limits }),
   z.strictObject({ kind: z.literal('test'), check: z.enum(checks) }),
@@ -191,6 +195,7 @@ export function blocked(s: Status) {
     return 'Waiting for RavenEye. Check the camera Wi-Fi.'
   if (!s.sony.activity || (s.sony.listener !== 'built-in-direct' && !s.sony.activity.relay_connected))
     return 'Check the studio relay in Companion.'
+  if (s.sony.activity.await_poll) return 'Waiting for Sony polling to resume. Reselect camera 5.'
   if (!s.sony.activity.virtual_tally || s.sony_last_seen_s == null || s.sony_last_seen_s > 2)
     return 'Select group 1, camera 5 on the Sony and check for a yellow light.'
   if (s.waiting_for_sony_release.length || live?.held.length || Object.keys(s.active).length)

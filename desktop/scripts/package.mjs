@@ -85,7 +85,8 @@ const [dir] = await packager({
   win32metadata: { CompanyName: 'PTZ Thief contributors' },
   extendInfo: {
     NSHighResolutionCapable: true,
-    NSCameraUsageDescription: 'Preview Camera 6 from ATEM Thunderbolt Out and compare preset snapshots.',
+    NSCameraUsageDescription:
+      'Preview the selected ATEM Thunderbolt or webcam feed and save local preset thumbnails.',
 
     NSLocalNetworkUsageDescription:
       'Connect to the camera equipment you select for a supervised control session.',

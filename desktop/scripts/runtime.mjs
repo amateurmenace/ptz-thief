@@ -33,6 +33,7 @@ export const modules = [
   'framing',
   'zoom_run',
   'visual_recall',
+  'live_recall',
   'frame_check',
   'win_focus',
 ]

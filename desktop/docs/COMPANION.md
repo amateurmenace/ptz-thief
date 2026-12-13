@@ -4,12 +4,12 @@
 
 | Situation | What to use |
 | --- | --- |
-| Full Studio session on Sony 01-05 with ATEM Camera 6 | Choose **Start built-in bridge**. Studio uses the matching relay automatically or checks for a dedicated port. |
-| No controller, or you just want to practice | Control → Rehearsal. No network or hardware is needed. |
-| Manual control of a commissioned RavenEye rig | Control → RavenEye. Sony and Companion are optional. |
-| The controller has a dedicated VISCA port on this computer | Select Sony joystick. Confirm the dedicated port is free. No module is needed, even if Companion is running for something else. |
+| Full Studio session on Sony 01-05 with ATEM Camera 6 | Choose **Control → Connect**. Studio uses the matching relay automatically or checks for a dedicated port. |
+| No controller, or you just want to practice | Control → Advanced tools → Rehearsal. No network or hardware is needed. |
+| Manual control of a commissioned RavenEye rig | Control → Advanced tools → RavenEye. Sony and Companion are optional. |
+| The controller has a dedicated VISCA port on this computer | Choose Connect for Studio. For a standalone test, use Advanced tools → Sony joystick. Confirm the dedicated port is free. No module is needed, even if Companion is running for something else. |
 | Companion already shares that port on this computer | Set up one PTZ Thief relay below. Wait for **Companion relay detected** before confirming the handoff. |
-| The commissioned Sony 01-05 bridge runs on this computer | Choose [Connect to running bridge](BRIDGE.md) for performance, ATEM preview and presets. Retain its existing Companion connection. Skip the optional module below. |
+| The commissioned Sony 01-05 bridge runs on this computer | Choose [Control → Connect](BRIDGE.md) for performance, ATEM preview and presets. Retain its existing Companion connection. Skip the optional module below. |
 | A separate bridge or another operator already runs the rig | Keep that installation in charge. Use Monitor → Local bridge if the bridge is on this computer. Leave its relay and controls alone. |
 
 ## One-time setup for a shared port
@@ -20,7 +20,7 @@ Use the same computer and operating system account for both apps. This module ta
 2. In **Control → Set up Companion**, select **Save Companion module**. Choose an empty folder. The app exports `ptz-thief-relay.tgz`. The identical file is also included alongside the installers.
 3. In Companion, open [Modules](https://companion.free/user-guide/v5.1/config/modules/) and choose **Import module package**. Select the .tgz file as saved. In [Connections](https://companion.free/user-guide/v5.1/config/connections/), add **PTZ Thief → Sony relay** once.
 4. Enter the **controller's** IPv4 address as the sender and match the VISCA UDP port exactly. Enable supervised control and save. The module should say **Ready for PTZ Thief**. It has not joined the port yet.
-5. In PTZ Thief, select **Sony joystick**. Check for **Companion relay detected**. If you see the dedicated path instead, stop here and check the account, connection and address pair. PTZ Thief checks for this specific connection locally. It does not scan the network, edit Companion or take over an existing session.
+5. In PTZ Thief, open **Control → Advanced tools → Sony joystick** to inspect the port without starting a standalone test. Check for **Companion relay detected**. If you see the dedicated path instead, stop here and check the account, connection and address pair. PTZ Thief checks for this specific connection locally. It does not scan the network, edit Companion or take over an existing session.
 6. Only after the previous operator has released a test rig, follow the [operator guide](INSTALL.md) for an attended handoff. Confirm the shared path in the native prompt. The engine requests access through Companion and starts disarmed. Arming is available only in PTZ Thief. Confirm the actual controller selection and physical clearance first.
 
 ## During a session

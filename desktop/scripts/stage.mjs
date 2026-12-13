@@ -84,7 +84,11 @@ for (const [key, [suffix, path]] of Object.entries(packages)) {
       assert(data.equals(await plain('assets/lookout/ptz-thief.svg')), 'Unexpected desktop logo')
     if (entry === 'web/app.js') {
       for (const label of [
-        'Start built-in bridge',
+        'connect-bridge',
+        'Arm controls',
+        'Webcam / ATEM USB',
+        'Sony signal',
+        'direct_supported',
         'Setup check',
         'Recall lab',
         'Teleprompter',
@@ -264,6 +268,7 @@ if (target === 'all') {
     'src/ui/app.css',
     'src/ui/guide.css',
     'src/ui/Guide.tsx',
+    'src/ui/Preview.tsx',
     'src/ui/app.tsx',
     'src/ui/index.html',
     'src/ui/types.d.ts',

@@ -17,3 +17,12 @@ The main process loads a saved rig, verifies the routes and requests the operato
 ## Before production
 
 Test a first connection disarmed. Verify input ownership, both stops, camera selection, missed releases, focus isolation, lens endpoints and physical behavior on signal loss. For the visual path, check freshness, source changes, storage and framing on both return legs. No guarantee of absolute position, focus repeatability, receiver timeout or production readiness is implied.
+
+
+### Built-in position recall
+
+The controller and app enter the same preset coordinator. It checks arming, active tally, session or explicit same-mount approval, shot provenance, recorded zoom limits and fresh resting feedback. Horizontal and vertical differences are limited to 96 and 100 raw counts, 154 combined. Roll may differ by at most three. An individual measured 185 ms pulse must reduce the error. Each zoom leg spans at most 560 counts with a five-second deadline. Three counts per axis and six for zoom are numeric tolerances. A successful VISCA transaction means the request was accepted. Only a subsequent measured endpoint is reported as reached.
+
+The foreground renderer polls status to renew an 800 ms recall deadline. A closed, hidden or stalled window cannot continue a run. Manual idle and active input timeouts remain independent. A gap never authorizes an old drive. Camera switching can only be detected when the Sony sends a visible signal such as tally off.
+
+Webcam mode requests video only from a selected device. Locally saved thumbnails are indexed by the shot record. These pictures never enter the Thunderbolt verification pipeline. Source switching is disabled while armed.

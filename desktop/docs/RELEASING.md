@@ -15,7 +15,7 @@ npm run stage
 
 On Windows x64 use the same first four commands, then run `npm run package:win`, `npm run smoke` and `npm run stage -- windows`. GitHub Actions can check both platforms. The optional compatibility and source refresh scripts require an adjacent engineering checkout. They are unnecessary for a clean desktop build.
 
-Review the allowlisted source in release/local-source-v0.6.2 and the checksummed installers under release/v0.6.2. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
+Review the allowlisted source in release/local-source-v0.7.0 and the checksummed installers under release/v0.7.0. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
 
 These preview builds use a Mac ad hoc seal and unsigned Windows Setup. Before a production release, test on clean hosts and off-air hardware. Sign nested Mac executables and bundles, notarize and staple the disk image. Sign Windows executables and the final installer with a trusted publisher certificate. Regenerate checksums after signing and verify the downloaded files.
 

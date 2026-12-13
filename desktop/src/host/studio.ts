@@ -103,7 +103,7 @@ function route(s: Status, c: Command, owned: boolean): [string, object] {
   if (!compatible(s)) return fault('The connected bridge cannot run this session.')
   if (s.armed && !owned) return fault('Another operator is armed. Monitor until they release this rig.')
   if (runs(s).some((r) => r?.running)) return fault('Stop the active verification first.')
-  if (!idle(s) && !['guide', 'store', 'zoom-stop'].includes(c.kind))
+  if (!idle(s) && !['guide', 'store', 'zoom-stop', 'recall'].includes(c.kind))
     return fault('Stop and release the Sony controls first.')
   if (c.kind === 'close') return ['/sony/pictures/close', {}]
   if (c.kind === 'transition') {
@@ -131,6 +131,18 @@ function route(s: Status, c: Command, owned: boolean): [string, object] {
     case 'guide':
       if (s.presets?.saved.includes(c.number)) return ['/presets/' + c.number + '/guide', {}]
       break
+    case 'recall':
+      if (reason) return fault(reason)
+      if (
+        owned &&
+        s.armed &&
+        s.presets?.direct_supported &&
+        s.presets.saved.includes(c.number) &&
+        s.presets.store_ready &&
+        !s.presets.moving_to
+      )
+        return ['/presets/' + c.number + '/recall', {}]
+      return fault('Arm controls, select 5 and wait for steady position readings.')
     case 'store':
       if (!reason && s.armed && s.presets?.store_ready && !s.pictures?.pending)
         return ['/presets/' + c.number + '/store', {}]
@@ -141,7 +153,7 @@ function route(s: Status, c: Command, owned: boolean): [string, object] {
       break
     case 'arm':
       if (reason) return fault(reason)
-      return ['/sony/start', {}]
+      return ['/sony/start', s.presets?.direct_supported ? { same_mount: true } : {}]
     case 'test': {
       if (reason) return fault(reason)
       const plan = testPlan(s, c.check)
@@ -252,7 +264,9 @@ export class Studio {
     if (this.ended || serial !== this.serial) return this.frame({ error: 'stale' })
     if ('error' in sample) {
       this.invalidate()
-      if (this.owned) void this.interrupt('Bridge signal lost. Check the rig immediately.')
+      const message = this.embedded?.failure || 'Bridge signal lost. Check the rig immediately.'
+      if (this.owned) void this.interrupt(message)
+      else if (this.embedded?.failure) this.warning = message
     } else {
       const s = sample.status
       if (this.owned && !this.starting && (!s.armed || !compatible(s))) {
@@ -344,6 +358,10 @@ export class Studio {
         return {
           error: 'The bridge did not confirm this time. Check the saved value before continuing.',
         }
+      if (c.kind === 'recall' && result.moving_to !== c.number) {
+        await this.interrupt('Recall was not confirmed. Check the rig.')
+        return { error: 'Recall was not confirmed. Check the rig.' }
+      }
       if (start) {
         if (this.ended || id !== this.serial || !this.foreground() || Date.now() - this.lastBeat > 550) {
           await this.stop()
@@ -407,7 +425,11 @@ export class Studio {
       return Promise.resolve({ error: 'No Sony bridge session detected.' })
     this.reset()
     this.invalidate()
-    return (this.stopping = this.send('/stop', {}, 1200)
+    return (this.stopping = this.send(
+      '/stop',
+      this.embedded && this.warning ? { reason: this.warning } : {},
+      1200,
+    )
       .then((bytes) => {
         if (JSON.parse(bytes.toString()).armed !== false) throw Error()
         return {}

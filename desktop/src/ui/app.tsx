@@ -42,18 +42,16 @@ function App({ version, preview }: { version: string; preview: boolean }) {
   const [studio, link] = useState(false)
   const attaching = useRef(false)
   const [internal, setInternal] = useState(false)
-  async function attach(embedded = false) {
+  async function attach() {
     if (attaching.current || locked || edited) return
     attaching.current = true
     try {
-      if (embedded) {
-        const error = await window.ptz.integrate()
-        if (error) {
-          say(error)
-          return
-        }
-      } else if (!(await window.ptz.attach())) throw Error()
-      setInternal(embedded)
+      const result = await window.ptz.integrate()
+      if (result && result !== 'joined') {
+        say(result)
+        return
+      }
+      setInternal(result !== 'joined')
       say('')
       lock(true)
       link(true)
@@ -163,14 +161,18 @@ function App({ version, preview }: { version: string; preview: boolean }) {
               {local ? (
                 locked ? (
                   studio ? (
-                    'Running bridge'
+                    internal ? (
+                      'Built-in bridge'
+                    ) : (
+                      'Joined bridge'
+                    )
                   ) : (
                     'Built-in engine'
                   )
                 ) : (
                   <>
                     <Radio />
-                    Monitor bridge
+                    View status
                   </>
                 )
               ) : source === 'demo' ? (
@@ -339,17 +341,22 @@ function App({ version, preview }: { version: string; preview: boolean }) {
             cleared. Scripts and settings stay on this computer. Closing the app closes both displays and
             resets playback.
           </p>
-          <h3>Start Studio</h3>
+          <h3>Connect your rig</h3>
           <p>
-            Choose Control → Setup check for the Sony and ATEM setup guide and any missing Blackmagic
-            software. Save a rig and its measured lens marks, close Ronin, then choose Start built-in
-            bridge. The camera connects disarmed. Disconnect closes the built-in engine.
+            Use Control → Guided setup once. Close Ronin, then click Connect. PTZ Thief joins the matching
+            bridge or opens the built-in bridge disarmed. Only one operator can arm. Check the Connections
+            panel and verify the picture. Use the source menu for ATEM Thunderbolt or Webcam / ATEM USB.
           </p>
-          <h3>Connect to a running bridge</h3>
+          <h3>Frame and recall</h3>
           <p>
-            On the bridge computer, choose Control → Connect to running bridge. This opens the Sony 01-05
-            desk. Use Connect picture while disarmed for ATEM Thunderbolt Out, Camera 6. Arm separately.
-            Stop bridge affects the connected rig.
+            Select 01-05. When 5 is yellow, center the joystick and check clearance. Arm controls enables
+            motion. Turn DIRECT RECALL off, enter a number and hold STORE. To move to a saved shot, turn
+            DIRECT RECALL on and press its number or click a thumbnail in the armed app. With controls off,
+            a click just selects a shot. Older bridges may only offer a guide.
+          </p>
+          <p>
+            Stay in this window. Stop &amp; disarm or Escape stops your session. Disconnect closes the
+            built-in bridge. An external bridge stays running.
           </p>
           <h3>Monitor a bridge</h3>
           <p>
@@ -358,9 +365,9 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           </p>
           <h3>Use the built-in engine</h3>
           <p>
-            Try Control → Rehearsal first. The experimental hardware modes require a separate handoff. Sony
-            works directly or through the optional Companion relay. Escape and focus loss disarm the
-            built-in engine. Disconnect before leaving Control.
+            Find Rehearsal under Control → Advanced tools. The experimental hardware modes require a
+            separate handoff. Sony works directly or through the optional Companion relay. Escape and focus
+            loss disarm the built-in engine. Disconnect before leaving Control.
           </p>
           <h3>Read the signals</h3>
           <p>

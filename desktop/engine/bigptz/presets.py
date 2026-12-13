@@ -164,7 +164,7 @@ class Presets:
     def event(self, c, action, number, speed, selected):
         c.tick()
         try:
-            if c.testing and getattr(c.run, "kind", None) in ("sony_recall", "visual"):
+            if c.testing and getattr(c.run, "kind", None) in ("sony_recall", "visual", "direct"):
                 c.run.preset(c, action, number, selected)
                 return
             if c.testing:
@@ -180,6 +180,13 @@ class Presets:
             if action == "reset":
                 raise Unavailable("Preset deletion is disabled")
             if action == "recall":
+                if getattr(c, "live_recall", False):
+                    from .live_recall import LiveRecall
+
+                    c.run = LiveRecall(c, number)
+                    self.guide_number = None
+                    self.message = c.reason = f"Recalling preset {number}"
+                    return
                 self.guide(number)
                 raise Unavailable(self.message)
             if action != "store" or not 1 <= number <= 100:
@@ -193,7 +200,7 @@ class Presets:
             except OSError as exc:
                 raise Unavailable("Could not write preset file") from exc
             self.guide_number = None
-            self.message = f"Saved preset {number} · position reference only"
+            self.message = f"Saved preset {number} · position saved"
             if getattr(c, "pictures", None):
                 c.pictures.stored(c, number, shot)
                 if c.pictures.pending:
@@ -238,6 +245,9 @@ class Presets:
     def status(self, c):
         sample, problem = self.capture(c)
         return {
+            "direct_supported": getattr(c, "live_recall", False),
+            "moving_to": c.run.number if c.testing and c.run.kind == "direct" else None,
+            "phase": c.run.goal if c.testing and c.run.kind == "direct" else None,
             "store_ready": bool(
                 sample and c.armed and not c.store_wait and not c.zoom_stop and not c.testing
             ),

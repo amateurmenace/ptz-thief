@@ -633,16 +633,17 @@ export function Guide({ lib, rig, commit, dirty, busy, close, first }: Props) {
                         <span>PTZ Thief</span>
                       </div>
                       <p>
-                        After connecting the bridge disarmed, choose <b>Connect picture</b> and allow camera
-                        access for the frame helper. Confirm the live image before you store preset
-                        snapshots.
+                        Thunderbolt preview opens automatically on a compatible Mac. Allow camera access for
+                        the frame helper. If your ATEM uses USB, choose <b>Webcam / ATEM USB</b> above the
+                        picture and select the correct video device. Check the live picture before saving a
+                        shot.
                       </p>
                       {!drivers.video && <button onClick={() => details(true)}>Check Desktop Video</button>}
                     </>
                   ) : (
                     <p>
-                      Use a dedicated Camera 6 monitor. Thunderbolt preview and automatic picture checks are
-                      available on compatible Macs.
+                      Choose Webcam / ATEM USB and select your ATEM video device. Confirm Camera 6 in the
+                      picture. Automatic picture checks are available on compatible Macs.
                     </p>
                   )}
                   {manualCheck(6)}
@@ -684,9 +685,9 @@ export function Guide({ lib, rig, commit, dirty, busy, close, first }: Props) {
                   )}
                   <p>
                     When the checks are complete, quit Ronin, close any older bridge and select{' '}
-                    <b>Start built-in bridge</b>. Verify all targets. Studio starts disarmed. Keep Camera 6
-                    off air and select 5 on the Sony. Confirm yellow, clear travel and a physical stop
-                    before choosing <b>Arm Sony</b>.
+                    <b>Connect</b>. Verify all targets. Studio starts disarmed. Keep Camera 6 off air and
+                    select 5 on the Sony. Confirm yellow, clear travel and a physical stop before choosing{' '}
+                    <b>Arm controls</b>.
                   </p>
                 </>
               )}
