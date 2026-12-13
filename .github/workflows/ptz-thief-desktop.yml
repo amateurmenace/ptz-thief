@@ -75,12 +75,17 @@ jobs:
           compression-level: 0
 
   windows-candidate:
-    if: github.event_name == 'workflow_dispatch' && inputs.windows_candidate
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.windows_candidate &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/codex/windows-nuc-test'
     name: Test the Windows x64 downloads
     runs-on: windows-latest
     timeout-minutes: 12
+    # Draft assets require push access. Only the two pinned GETs receive the token.
+    # No checkout, shared actions, user-provided paths or release mutations.
     permissions:
-      contents: read
+      contents: write
     defaults:
       run:
         shell: pwsh
