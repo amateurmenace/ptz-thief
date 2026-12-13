@@ -1,19 +1,23 @@
 # PTZ Thief
 
-Set up a camera rig, keep lens marks for each mounting and see what the control bridge is reporting. PTZ Thief runs on macOS and Windows. Try **Explore demo** on a computer without camera hardware.
+A desktop control room for a Sony RM-IP500, DJI RS 3 Pro with RavenEye and a Blackmagic Pocket Cinema Camera 6K. One app contains the bridge, saved rigs, operator controls, a teleprompter and a studio clock.
 
-**In development.** The first installer release is on hold while the control engine is being integrated. The current desktop source offers offline setup and monitoring of a separate local bridge.
+[Download the macOS or Windows preview](https://github.com/amateurmenace/ptz-thief/releases/tag/v0.6.0) · [Installation](desktop/docs/INSTALL.md) · [Studio operator guide](desktop/docs/BRIDGE.md) · [Companion](desktop/docs/COMPANION.md)
 
-![PTZ Thief showing the built-in demo](desktop/docs/monitor.png)
+![PTZ Thief control room](desktop/docs/control.png)
 
-## What you can do
+## First run
 
-- Save and compare private rig profiles. Check the computer’s route to each device without sending a device command.
-- Store measured and working endpoints for the external zoom motor. Export a separate technician handoff with hardware approvals disabled.
-- Watch commands, raw zoom reports, ATEM focus receipts and bridge health. Check the image yourself to confirm focus.
+Open **Control → Setup check** to see which components the computer has. **Rehearsal** and **Recall lab** work offline. For a commissioned rig, save the routes and measured lens marks, then choose **Start built-in bridge**. It connects disarmed. There is no separate Python or server installation.
 
-**Live monitoring requires a compatible BIG PTZ bridge on the same computer.** The desktop app reads status only. It does not include a hardware driver or bridge, arm the rig or stop movement. Planning, profile editing and the demo work offline.
+| Function | macOS 14+ universal | Windows x64 |
+| --- | --- | --- |
+| Rig editor, rehearsal, prompter, clock and recall simulation | Included | Included |
+| Direct Sony input or optional local Companion relay | Included | Included |
+| RavenEye pan, tilt and motor zoom | Experimental | Experimental |
+| ATEM HDMI 6 electronic focus and one-push AF | Requires ATEM Switchers | Requires ATEM Switchers, experimental COM adapter |
+| Thunderbolt preview, snapshots and picture-qualified recall | Requires Desktop Video and compatible Thunderbolt hardware | Unavailable |
 
-## Build from source
+**0.6.0 is an unsigned engineering preview.** Keep hardware tests attended and off air. Use the physical controls to verify stopping. Real-device acceptance of these packaged builds is pending. The fast timed planner is available for simulation. Live recall uses a separate supervised procedure.
 
-See [desktop development](desktop/README.md) for the toolchain, tests and bridge contract. The [packaging guide](desktop/docs/RELEASING.md) covers native builds and release checks.
+See [the engine notes](desktop/docs/ENGINE.md) and [build instructions](desktop/docs/RELEASING.md). Keep camera settings, local logs and snapshots private.

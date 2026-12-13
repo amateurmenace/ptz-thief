@@ -33,6 +33,7 @@ const builds = await Promise.all([
 ])
 await copyFile('src/ui/index.html', '.build/web/index.html')
 await copyFile('assets/mark.svg', '.build/web/mark.svg')
+await copyFile('assets/lookout/ptz-thief.svg', '.build/web/ptz-thief.svg')
 await writeFile('.build/web/rig.svg', rigArt())
 const pkg = JSON.parse(await read('package.json'))
 await writeFile(

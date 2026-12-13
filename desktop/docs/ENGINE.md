@@ -1,0 +1,19 @@
+# Engine and verification
+
+The main process loads a saved rig, verifies the routes and requests the operator's hardware handoff. It starts a private CPython child from the installation. No shell, user Python modules, device scans, startup motion or background service are needed. The app blocks concurrent sessions. A bound, non-listening loopback socket excludes the earlier local service. The sandboxed window receives only a typed preload API.
+
+## Studio
+
+- The built-in session uses newline-delimited private pipes. The main process translates the same validated commands for either that child or the optional legacy loopback client. No HTTP server is exposed by the child.
+- Studio requires Sony group 1 slot 5, three validated local IPv4 routes, measured zoom endpoints and a confirmed Camera 6 focus baseline. Direct mode binds the specified LAN address. The optional authenticated Companion relay shares its UDP socket across adapters. The OS source route and controller IP are checked. The shared socket cannot prove the receiving adapter.
+- Saved plans have separate Sony and ATEM destinations. Camera numbers never supply the VISCA peripheral byte. RavenEye is limited to the observed UDP 9005 transport. The external motor drives optical zoom. Its raw position is mounting-specific. Never assume physical travel limits after remounting.
+- Local records are grouped by rig and mounting under the application's Studio folder. The private journal holds session and command evidence. Saved shots, timing, tuning, working zoom limits and JPEG references stay local. Raw traces, credentials, live addresses, images and prior acceptance evidence are excluded from builds. A different mounting requires a fresh profile.
+- Control polling, renderer heartbeats, Sony updates, drive deadlines and RavenEye replies have distinct lifetimes. Stop, loss of foreground during a supervised session and disconnect invalidate ownership. The child closes on pipe loss or stale polls. Lost routes and expired sessions require a disarmed restart. A network failure can prevent physical braking. Verify the rig in person.
+- A native helper restricts the switcher to camera-control focus offsets and supported single AF triggers. It verifies the model, input, HDMI port and SDK parameter types first. Windows uses Win64 COM through the bundled SDK 10.4 IDL. macOS compiles the helper and frame checker against the included SDK header and dispatch unit. Each of the three SDK files carries its full permission notice. The installed vendor runtime and Desktop Video system driver are external dependencies.
+- Mac picture checks use the exact ATEM DeckLink video source and check Thunderbolt Out for Camera 6. No audio, program switching or recording. Preview images are transient. A saved thumbnail is keyed to its camera and complete shot record. Picture loss invalidates visual verification.
+- Preset positions and requested transition times are independent. Supervised checks require fresh measurements and current shot references. The faster planner stays in the offline worker. Recall lab compares 500 fixed and 500 tracked perturbation trials for moves with pan or tilt. These results are synthetic. A stored time never authorizes motion.
+- The prompter and clock use separate local display windows. They contain no camera controller. Rehearsal, short RavenEye jogs and the limited Sony joystick session use the smaller worker. The optional external bridge client uses 127.0.0.1 port 8765.
+
+## Before production
+
+Test a first connection disarmed. Verify input ownership, both stops, camera selection, missed releases, focus isolation, lens endpoints and physical behavior on signal loss. For the visual path, check freshness, source changes, storage and framing on both return legs. No guarantee of absolute position, focus repeatability, receiver timeout or production readiness is implied.

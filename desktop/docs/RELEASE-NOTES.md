@@ -1,14 +1,13 @@
-# PTZ Thief 0.1.0
+# PTZ Thief 0.6.0 · Integrated bridge preview
 
-First desktop preview for macOS Universal and Windows x64. No auto-updater, network login or hardware driver is included.
+Download **PTZ-Thief-0.6.0-macOS-universal.dmg** for Apple silicon or Intel Macs on macOS 14+, or **PTZ-Thief-0.6.0-Windows-x64-Setup.exe** for Windows 10/11 x64. The desktop installers include the engine, private Python runtime, ATEM SDK interface files and optional Companion module.
 
-- Build a library of private rig plans, compare them against live bridge settings, select adapters and review the OS route for each device.
-- Import and export big-ptz-rig/1 profiles. Prepare a separate technician handoff with hardware approvals disabled.
-- Record measured and working zoom endpoints locally, including reverse travel. Capture a reading from a matching bridge when its mark checks pass.
-- Monitor commands, raw zoom reports, focus receipts and session health. Use the generated demo for offline training.
+1. Open **Control → Setup check**. For Studio, install [Blackmagic ATEM Switchers](https://www.blackmagicdesign.com/support/family/atem-live-production-switchers). For Thunderbolt pictures on Mac, install [Desktop Video](https://www.blackmagicdesign.com/support/family/capture-and-playback). Drivers and the vendor runtime come from Blackmagic.
+2. Choose **Rehearsal** to try motion offline or **Recall lab** to compare timing and tracking. Save each destination's requested time separately.
+3. On a commissioned rig, save the three routes and measured lens range. Close Ronin and any previous bridge. Choose **Start built-in bridge**. Studio connects disarmed. Disconnect closes the engine.
 
-## Scope
+Studio targets Sony 01-05, RS 3 Pro with RavenEye, and the Pocket 6K on ATEM Mini Extreme ISO G2 input 6. Zoom goes to the DJI motor. Electronic focus and supported one-push autofocus go to the ATEM. The app includes combined joystick motion, firm-stop tuning, preset storage, a prompter and studio clock.
 
-Monitoring requires a compatible service on the same computer. This app does not include that service, Companion, the ATEM SDK, vendor applications, device registration, calibration or motion controls. The reference control engine still depends on site-specific relay and hardware checks. Installing this app on Windows does not port those transports to Windows.
+**Engineering preview for supervised off-air use.** The Mac image is ad hoc signed and unnotarized. Windows Setup has no publisher signature. Operating systems may block these files. Check SHA256SUMS.txt and follow local security policy. The packaged hardware paths require commissioning. Windows uses an experimental COM focus adapter. Thunderbolt preview, snapshots and picture-based verification require a compatible Mac. Timed trajectories run in simulation only. Live recall is limited to qualified checks with the operator present. A lost link can prevent a stop reaching the rig.
 
-The Mac image carries a local ad-hoc seal only. Windows Setup has no publisher signature. Publisher signing, Mac notarization and broader hardware testing remain ahead of a stable release. See INSTALL.md before use.
+[Installation and setup](https://github.com/amateurmenace/ptz-thief/blob/v0.6.0/desktop/docs/INSTALL.md) · [Preset and Studio controls](https://github.com/amateurmenace/ptz-thief/blob/v0.6.0/desktop/docs/BRIDGE.md)

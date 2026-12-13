@@ -1,6 +1,37 @@
 import type { Adapter, Library, Plan, RouteCheck } from './profile.ts'
 import type { Snapshot } from './status.ts'
+import type { Start, Request, Result } from './engine.ts'
+import type { Command, StudioFrame, Outcome } from './studio.ts'
+import type { Display } from './presenter.ts'
 export type API = {
+  display: (view: Display) => Promise<void>
+  saveText: (text: string) => Promise<boolean>
+  exportTimes: (times: import('./transitions.ts').Times) => Promise<boolean>
+  integrate: () => Promise<string>
+  drivers: () => Promise<{ mac: boolean; sdk: boolean; atem: boolean; video: boolean; preview: boolean }>
+  vendor: (which: 'atem' | 'video') => Promise<void>
+  lab: (
+    input: unknown,
+  ) => Promise<{
+    minimum: number
+    total: number
+    limited: boolean
+    curve: number[]
+    axis: number[][]
+    tests: null | { tracked: { within: number; count: number }; fixed: { within: number; count: number } }
+  }>
+  attach: () => Promise<boolean>
+  detach: () => Promise<Outcome>
+  studioStatus: () => Promise<StudioFrame>
+  studioAction: (input: { command: Command; stamp: string; at: number }) => Promise<Outcome>
+  studioStop: () => Promise<Outcome>
+  studioInterrupt: (scope?: 'tab') => Promise<void>
+  studioBeat: () => Promise<void>
+  picture: (id: number | 'live') => Promise<Uint8Array | null>
+  relay: () => Promise<'direct' | 'companion' | 'invalid'>
+  saveModule: () => Promise<boolean>
+  connect: (input: Start) => Promise<Result>
+  engine: (input: Request) => Promise<Result>
   info: () => Promise<{ version: string; preview: boolean }>
   read: () => Promise<Library>
   save: (library: Library) => Promise<void>

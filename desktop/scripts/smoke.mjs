@@ -1,6 +1,6 @@
 // Launch only the packaged offline preview, isolated from the operator profile.
 import { execFileSync } from 'node:child_process'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { mkdir, mkdtemp, rm, readFile, readdir, open } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const win = process.platform === 'win32'
@@ -53,6 +53,13 @@ try {
     assert(count >= 6)
     console.log(count, 'native binaries and libraries include arm64 and x86_64')
   }
+  const resources = win ? join(dirname(exe), 'resources') : join(dirname(exe), '../Resources')
+  assert(
+    (await readFile(join(resources, 'ptz-thief-relay.tgz'))).equals(
+      await readFile('.tmp/ptz-thief-relay.tgz'),
+    ),
+    'Unexpected Companion archive',
+  )
   const home = join(temp, 'user')
   await mkdir(home)
   const args = ['--self-check', '--user-data-dir=' + home]

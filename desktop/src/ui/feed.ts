@@ -19,9 +19,13 @@ const empty = (source: Source): Frame => ({
   history: [],
   at: 0,
 })
-export function useFeed(source: Source) {
+export function useFeed(source: Source, paused = false) {
   const [frame, set] = useState(empty(source))
   useEffect(() => {
+    if (paused) {
+      set(empty(source))
+      return
+    }
     let armed = false,
       gone = false,
       timer: number,
@@ -73,6 +77,6 @@ export function useFeed(source: Source) {
       clearTimeout(timer)
       clearInterval(watchdog)
     }
-  }, [source])
+  }, [source, paused])
   return frame.source === source ? frame : empty(source)
 }

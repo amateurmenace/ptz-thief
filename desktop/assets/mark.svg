@@ -1,6 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <g fill="#c6f75b">
-    <path fill-rule="evenodd" d="M13 7h25a20.5 20.5 0 0 1 0 41H24L17.6 59H3.2l22-38H5Z M38 16a11.5 11.5 0 1 0 0 23 11.5 11.5 0 0 0 0-23Z"/>
-    <circle cx="38" cy="27.5" r="5.7"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PTZ Thief">
+<g fill="#c6f75b">
+  <path d="M10 18C12.6 8 21 2.5 32 2.5S51.4 8 54 18Z"/>
+  <path fill-rule="evenodd" d="M3 22H61L59 35C57.5 44 53 50 44 50C37.7 50 35.5 45.5 32 45.5S26.3 50 20 50C11 50 6.5 44 5 35Z
+     M11 28 27.5 33.5V40.5H11L17.5 35.5Z
+     M34 36a10 10 0 1 1 20 0a10 10 0 1 1-20 0Z"/>
+  <circle cx="44" cy="36" r="5"/>
+  <path d="M15 54H49Q51 54 52 56L54.2 60Q54.7 61 53.5 61H10.5Q9.3 61 9.8 60L12 56Q13 54 15 54Z"/>
+</g>
 </svg>

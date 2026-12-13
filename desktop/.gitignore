@@ -12,3 +12,15 @@ release/
 *.p12
 *.pfx
 *.key
+/github/
+
+__pycache__/
+*.py[cod]
+
+**/rigs-v2.json
+**/Studio/
+*.pcap*
+*.cap
+*.jsonl
+*.sock
+*.har

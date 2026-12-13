@@ -1,0 +1,6 @@
+{
+ "id":"ptz-thief-relay","name":"ptz-thief-relay","shortname":"PTZThief","description":"Optional local Sony VISCA relay for PTZ Thief",
+ "version":"0.6.0","license":"UNLICENSED","repository":"","bugs":"","maintainers":[],"legacyIds":[],
+ "runtime":{"type":"node22","api":"nodejs-ipc","apiVersion":"1.15.1","entrypoint":"../main.js","permissions":{}},
+ "manufacturer":"PTZ Thief","products":["Sony relay"],"keywords":["Sony","VISCA","PTZ Thief"],"isPrerelease":false
+}

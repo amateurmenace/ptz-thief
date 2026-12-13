@@ -15,6 +15,7 @@ import {
   emptyPlan,
   fields,
   planErrors,
+  planSchema,
   routeKeys,
   routes,
   sameMount,
@@ -56,7 +57,8 @@ export function Setup({ lib, rig, feed, commit, dirty, busy }: EditorProps) {
     errors = planErrors(p),
     invalid = Object.keys(errors).length > 0
   const changed =
-    JSON.stringify(p) !== JSON.stringify(draft.id ? rig?.plan : emptyPlan) || !!draft.imported
+    (Object.keys(p) as Field[]).some((k) => p[k] !== (draft.id ? rig?.plan : emptyPlan)?.[k]) ||
+    !!draft.imported
   const s = feed.source === 'bridge' ? feed.status : null
   const losingMarks = !!(draft.id && rig?.marks && !sameMount(rig.plan, p))
   useEffect(() => dirty(changed), [changed, dirty])
@@ -207,13 +209,17 @@ export function Setup({ lib, rig, feed, commit, dirty, busy }: EditorProps) {
       if (id === rig?.id || (await commit({ ...lib, selected: id }, 'Profile opened.')))
         replace({ id, plan: item.plan })
     })
+  const complete = planSchema.safeParse(p).success
   const diff = s ? differences(p, s) : []
   return (
     <main>
       <div className="pagehead">
         <div>
           <h1>Rig setup</h1>
-          <p>Plan locally. Changes here never affect a running bridge.</p>
+          <p>
+            For RavenEye alone, leave the Sony and ATEM routes blank. Complete all routes for bridge
+            exports.
+          </p>
         </div>
         <div className="actions">
           <button disabled={busy || checking} onClick={() => select('')}>
@@ -225,7 +231,10 @@ export function Setup({ lib, rig, feed, commit, dirty, busy }: EditorProps) {
             Import
           </button>
           <button
-            disabled={!draft.id || changed || busy}
+            title={
+              complete ? 'Export a complete bridge plan' : 'Bridge exports require all three routes'
+            }
+            disabled={!draft.id || changed || busy || !complete}
             onClick={() => {
               output('')
               setReview(true)
@@ -269,7 +278,7 @@ export function Setup({ lib, rig, feed, commit, dirty, busy }: EditorProps) {
                     <span className="number">0{i + 2}</span>
                     {spec.name}
                     <span className="muted role">
-                      {['Controller', 'Gimbal & zoom', 'Electronic focus'][i]}
+                      {['Optional controller', 'Gimbal & zoom', 'Optional focus'][i]}
                     </span>
                   </h2>
                   {adapters.length > 0 && (
@@ -419,6 +428,7 @@ export function Setup({ lib, rig, feed, commit, dirty, busy }: EditorProps) {
             <p>Check which adapter this computer would use. No packets are sent to devices.</p>
             {routeKeys.map((k, i) => {
               const r = results?.[i]
+              if (!p[routes[k].ip] && k !== 'raveneye') return null
               return (
                 <div className="path" key={k}>
                   <b>

@@ -6,8 +6,8 @@ SetCompressor /SOLID zlib
 !include "x64.nsh"
 !include "WinVer.nsh"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PTZThief"
-!define MUI_ICON "..\.tmp\icon.ico"
-!define MUI_UNICON "..\.tmp\icon.ico"
+!define MUI_ICON "..\assets\lookout\PTZ Thief.ico"
+!define MUI_UNICON "..\assets\lookout\PTZ Thief.ico"
 Name "PTZ Thief"
 OutFile "..\dist\${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\PTZ Thief"
@@ -17,6 +17,7 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "PTZ Thief Setup"
 VIAddVersionKey "LegalCopyright" "PTZ Thief contributors"
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "..\.tmp\runtime-win32\LICENSE.txt"
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\PTZ Thief.exe"
 !define MUI_FINISHPAGE_RUN_NOTCHECKED

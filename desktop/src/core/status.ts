@@ -1,3 +1,5 @@
+import { bridgeFields, tuning } from './studio.ts'
+import { mode } from './engine.ts'
 import { z } from 'zod'
 import { format, routeKeys, routes, slot, planSchema, type Plan } from './profile.ts'
 
@@ -17,6 +19,9 @@ const route = z.object({
 const command = z.object({ command: z.array(num).max(2), remaining_ms: num.optional() })
 const counts = z.object({ pan_tilt: num, zoom: num, focus: num })
 export const statusSchema = z.object({
+  ...bridgeFields,
+  ethernet_client_connected: flag.optional(),
+  desktop: z.object({ mode, seconds: num, generation: num.int().nonnegative() }).optional(),
   mode: z.enum(['hardware', 'simulation']),
   armed: flag,
   reason: str,
@@ -44,6 +49,13 @@ export const statusSchema = z.object({
     .nullish(),
   sony_control: z
     .object({
+      tuning: tuning.nullish(),
+      early_stops: num.optional(),
+      waiting_for_preset_speed: flag.optional(),
+      zoom_waiting_for_feedback: flag.optional(),
+      pan_hold: flag.optional(),
+      pan_quiet: flag.optional(),
+      trimmed_focus_steps: num.optional(),
       one_push_available: flag,
       one_push_requests: num,
       seconds_left: num,
@@ -62,6 +74,7 @@ export const statusSchema = z.object({
     wide: raw.nullish(),
     tele: raw.nullish(),
     confirmed_at: str.nullish(),
+    ranges: z.record(str, z.tuple([raw, raw])).optional(),
     mount_range: z.tuple([raw, raw]).optional(),
   }),
   zoom_mark_ready: flag.optional(),
@@ -73,6 +86,11 @@ export const statusSchema = z.object({
   raveneye_client_connected: flag,
   session: z
     .object({
+      heartbeat_ms: num.nullish(),
+      axis_report_raw: z.array(num).nullish(),
+      axis_report_age: num.nullish(),
+      position_report_requested: flag.optional(),
+      position_report_enabled: flag.optional(),
       established: flag,
       zoom_raw: raw.nullish(),
       zoom_report_stable: flag,
@@ -101,7 +119,14 @@ export const statusSchema = z.object({
         relay_state: str.optional(),
         rejected: num.optional(),
         last_control: z
-          .object({ channel: str, values: z.array(num), accepted: flag, release: flag })
+          .object({
+            channel: str,
+            values: z.array(num).optional(),
+            action: str.optional(),
+            number: num.optional(),
+            accepted: flag,
+            release: flag,
+          })
           .nullish(),
       })
       .nullish(),

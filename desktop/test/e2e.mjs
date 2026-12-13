@@ -43,6 +43,21 @@ const nav = (name) => page.locator('nav').getByText(name, { exact: true }).click
 const text = (s) => page.getByText(s, { exact: true })
 const field = (name) => page.locator('input[name="' + name + '"]')
 const shot = async (name) => {
+  const logo = page.locator('header.top .brand img[alt="PTZ Thief"]')
+  await logo.evaluate((img) => img.decode())
+  assert(
+    await logo.evaluate((img) => {
+      const rect = img.getBoundingClientRect()
+      const nav = document.querySelector('header.top nav').getBoundingClientRect()
+      return (
+        img.src.endsWith('/ptz-thief.svg') &&
+        rect.width === 152 &&
+        Math.abs(rect.height - 35) < 1 &&
+        rect.right <= nav.left
+      )
+    }),
+    name + ' has an incorrect or overlapping wordmark',
+  )
   assert(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     name + ' wider than window',
@@ -55,8 +70,55 @@ const fakeDialog = async (path) =>
   }, path)
 try {
   await start()
+  await text('Control room').waitFor()
+  assert.equal(hits.length, 0)
+  await fakeDialog(home)
+  await button('Set up Companion').click()
+  await button('Save Companion module').click()
+  await page.getByText(/Saved ptz-thief-relay/).waitFor()
+  assert.deepEqual(
+    await readFile(join(home, 'ptz-thief-relay.tgz')),
+    await readFile('.tmp/ptz-thief-relay.tgz'),
+  )
+  await shot('relay-guide')
+  await button('Close').click()
+  await page.waitForTimeout(200)
+  await shot('control')
+  await button('Setup check').click()
+  await page.getByText('Built-in engine and ATEM SDK', { exact: true }).waitFor()
+  assert.match(await page.locator('.component-row').first().innerText(), /Detected/)
+  await shot('setup-check')
+  await button('Close').click()
+  await button('Recall lab').click()
+  await button('Run simulation').click()
+  await page.locator('.lab-output').waitFor({ timeout: 45000 })
+  assert.match(await page.locator('.lab-output').innerText(), /Tracked .*500/)
+  await shot('recall-lab')
+  await button('Close').click()
+  assert.match(await page.evaluate(() => window.ptz.integrate()), /Finish editing/)
+  await button('Start rehearsal').click()
+  await text('Disarmed').first().waitFor()
+  assert(await button('Pan left').isDisabled())
+  assert(await button('Rig setup').isDisabled())
+  await button('Arm rehearsal').click()
+  await button('Pan right').click()
+  await text('Jog expired').first().waitFor()
+  await button('Tele').click()
+  await page.waitForTimeout(280)
+  await shot('rehearsal')
+  await page.keyboard.press('Escape')
+  await text('Disarmed').first().waitFor()
+  assert(await button('Pan right').isDisabled())
+  await button('Arm rehearsal').click()
+  await button('Stop & disarm Esc').click()
+  await text('Disarmed').first().waitFor()
+  await button('Disconnect').click()
+  await button('Start rehearsal').waitFor()
+  assert.equal(hits.length, 0)
+  await nav('Monitor')
   await text('No bridge on this computer').waitFor()
   await shot('offline')
+  await text('Sony input').waitFor()
   assert.equal(await page.evaluate(() => typeof window.require), 'undefined')
   await button('Explore demo').click()
   await text('Demo · No output').waitFor()
@@ -74,6 +136,20 @@ try {
   await nav('Monitor')
   await text('Disarmed').waitFor()
   await shot('fixture')
+  const footer = page.locator('footer')
+  await footer.getByText('Companion', { exact: true }).waitFor()
+  const original = status.sony
+  for (const [listener, label] of [
+    ['direct', 'Direct VISCA'],
+    ['loopback', 'Sony loopback'],
+    ['off', 'Sony off'],
+  ]) {
+    status.sony = { ...original, listener, activity: null }
+    await footer.getByText(label, { exact: true }).waitFor()
+    assert.equal(await footer.getByText('Companion').count(), 0)
+  }
+  status.sony = original
+  await footer.getByText('Companion', { exact: true }).waitFor()
   status.armed = true
   status.sony_control.seconds_left = 132
   status.channels.focus.available = false
@@ -134,7 +210,7 @@ try {
   await button('Save profile').click()
   await button('Continue').click()
   await text('Saved').waitFor()
-  assert.equal(JSON.parse(await readFile(join(home, 'rigs-v1.json'), 'utf8')).rigs[0].marks, null)
+  assert.equal(JSON.parse(await readFile(join(home, 'rigs-v2.json'), 'utf8')).rigs[0].marks, null)
   await fakeDialog(path)
   await button('Import').click()
   await page.getByText(/Review the imported/).waitFor()
@@ -153,24 +229,75 @@ try {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(960, 700))
   await nav('Monitor')
   await shot('compact')
+  await nav('Control')
+  await page.locator('button[aria-pressed]').nth(1).click()
+  await page.getByText(/external bridge is running/).waitFor()
+  assert(await button('Connect disarmed').isDisabled())
+  await page.waitForTimeout(220)
+  await shot('busy')
+  await page.locator('button[aria-pressed]').nth(2).click()
+  await text('Direct VISCA').waitFor()
+  state = 'offline'
+  await page.getByRole('checkbox').first().check()
+  await mkdir(join(home, '.ptz-thief'), { mode: 0o700 })
+  const peer = status.routes.sony.peer
+  await writeFile(
+    join(home, '.ptz-thief', peer + '-' + status.sony.port + '.json'),
+    JSON.stringify({
+      version: 'PTZT1',
+      peer,
+      port: status.sony.port,
+      local: 1,
+      pid: process.pid,
+      key: 'a'.repeat(64),
+    }),
+    { mode: 0o600 },
+  )
+  await text('Companion relay detected').waitFor()
+  assert(await button('Connect disarmed').isDisabled())
+  await page.waitForTimeout(180)
+  await shot('shared')
+  await nav('Rig setup')
+  await button('New rig').click()
+  await field('site').fill('Standalone')
+  await field('lens').fill('Test lens')
+  await field('raveneye_peer').fill('198.51.100.3')
+  await button('Save profile').click()
+  await text('Saved').waitFor()
+  assert(await button('Export').isDisabled())
+  state = 'offline'
+  await nav('Control')
+  await page.locator('button[aria-pressed]').nth(2).click()
+  await page.getByText(/Enter the Sony controller/).waitFor()
+  assert(await button('Connect disarmed').isDisabled())
+  await page.locator('button[aria-pressed]').nth(1).click()
+  await page.getByRole('checkbox').check()
+  await button('Connect disarmed').click()
+  await page.getByText(/Hardware requires the active control window/).waitFor()
+  await page.locator('button[aria-pressed]').first().click()
+  await button('Start rehearsal').click()
+  await text('Disarmed').first().waitFor()
+  await shot('compact-controls')
+  await button('Disconnect').click()
+  await button('Start rehearsal').waitFor()
+  await nav('Monitor')
   await button('Operator guide').click()
   await shot('guide')
   await button('Close').click()
   await app.close()
-  await writeFile(join(home, 'rigs-v1.json'), 'broken')
+  await writeFile(join(home, 'rigs-v2.json'), 'broken')
   await start()
   await page.getByText(/Could not read saved rigs/).waitFor()
   await nav('Rig setup')
   assert(await button('Save profile').isDisabled())
-  assert.equal(await readFile(join(home, 'rigs-v1.json'), 'utf8'), 'broken')
+  assert.equal(await readFile(join(home, 'rigs-v2.json'), 'utf8'), 'broken')
   assert(hits.length > 0 && hits.every((v) => v === 'GET /status'))
   assert.deepEqual(errors, [])
   console.log(
-    'Native UI passed: offline, demo, read-only telemetry, invalid/reconnect, editor, revision gate, restart, handoff, import, deletion, compact layout and corrupt library.',
+    'Native UI passed: module export, direct and shared route selection, monitor input labels, rehearsal, Escape, stop, bridge exclusion, standalone rig, hardware disabled in tests, offline, demo, read-only telemetry, invalid/reconnect, editor, revision gate, restart, handoff, import, deletion, compact layout and corrupt library.',
   )
 } finally {
   if (app) {
-    await app.evaluate(({ app }) => app.exit()).catch(() => {})
     await app.close().catch(() => {})
   }
   server.closeAllConnections()

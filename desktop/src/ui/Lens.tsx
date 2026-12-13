@@ -119,8 +119,8 @@ export function Lens({
                 {rig.plan.lens}
               </h2>
               <p>
-                After a remount, clear old measurements and verify both ends independently. These notes
-                never calibrate or limit a motor.
+                After a remount, clear old measurements and verify both ends independently. The built-in
+                engine uses these limits only when you enable zoom for a session.
               </p>
               <Ruler
                 marks={parse.success ? parse.data : null}
@@ -222,8 +222,8 @@ export function Lens({
             )}
           </section>
           <Notice>
-            Marks stay with the selected profile. To change active limits, use the separate bridge
-            controls with the correct lens mounted.
+            Local marks stay with this profile. Use the separate bridge controls to change external
+            limits.
           </Notice>
         </aside>
       </div>

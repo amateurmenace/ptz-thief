@@ -125,7 +125,9 @@ export function Diagnostics({ feed, demo }: { feed: Frame; demo: () => void }) {
                   [
                     'Last input',
                     last
-                      ? (names[last.channel] ?? last.channel) +
+                      ? (last.channel === 'preset'
+                          ? (last.action || 'Preset') + ' ' + (last.number ?? '')
+                          : (names[last.channel] ?? last.channel)) +
                         (last.release ? ' release' : '') +
                         (last.accepted ? ' · accepted' : ' · blocked')
                       : null,

@@ -118,7 +118,7 @@ function Trace({ history, index }: { history: Sample[]; index: number }) {
     </svg>
   )
 }
-function Commands({ s, history }: { s: Status; history: Sample[] }) {
+export function Commands({ s, history }: { s: Status; history: Sample[] }) {
   return (
     <section className="panel commands">
       <div className="row">
@@ -321,8 +321,8 @@ export function Monitor({
           </div>
           <h1>{feed.error ? offline[feed.error] : 'Looking for the bridge…'}</h1>
           <p>
-            Build a rig profile offline or explore the monitor with generated signals. For live data, run
-            a compatible bridge on this computer.
+            Open Control to rehearse a move with the built-in engine. For external monitoring, run a
+            compatible bridge on this computer.
           </p>
           <div className="actions">
             <button className="primary" onClick={() => go('Rig setup')}>
@@ -394,12 +394,23 @@ export function Monitor({
 }
 export function Footer({ feed, go }: { feed: Frame; go: () => void }) {
   const s = feed.status
+  const listener = s?.sony.listener.toLowerCase()
+  const relay = listener === 'companion' || listener?.startsWith('companion-')
+  const input = relay
+    ? 'Companion'
+    : listener === 'off'
+      ? 'Sony off'
+      : listener === 'loopback'
+        ? 'Sony loopback'
+        : ['belkin', 'direct', 'direct visca'].includes(listener ?? '')
+          ? 'Direct VISCA'
+          : 'Sony input'
   return (
     <footer>
       <button className="bare" onClick={go}>
         <span>
-          <Dot on={s?.sony.listener === 'off' ? null : s?.sony.activity?.relay_connected} />
-          {s?.sony.listener === 'off' ? 'Sony off' : 'Companion'}
+          <Dot on={relay ? s?.sony.activity?.relay_connected : null} />
+          {input}
         </span>
         <span>
           <Dot on={s?.raveneye_client_connected} />

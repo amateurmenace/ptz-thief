@@ -1,6 +1,6 @@
 import { readFile, rename, mkdir, writeFile, unlink, open } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { join, dirname, basename } from 'node:path'
 import { emptyLibrary, librarySchema, type Library, type Plan } from '../core/profile.ts'
 import { handoff, parsePlan, toJSON } from '../core/handoff.ts'
 
@@ -8,7 +8,18 @@ export async function readLibrary(file: string): Promise<Library> {
   try {
     return librarySchema.parse(JSON.parse(await readFile(file, 'utf8')))
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return emptyLibrary
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (basename(file) === 'rigs-v2.json') {
+        try {
+          const old = JSON.parse(await readFile(join(dirname(file), 'rigs-v1.json'), 'utf8'))
+          if (old?.version !== 1) throw Error('Unsupported profile library')
+          return librarySchema.parse({ ...old, version: 2 })
+        } catch (previous) {
+          if ((previous as NodeJS.ErrnoException).code !== 'ENOENT') throw previous
+        }
+      }
+      return emptyLibrary
+    }
     throw Error('Cannot read your saved rigs. The original file has been preserved.')
   }
 }

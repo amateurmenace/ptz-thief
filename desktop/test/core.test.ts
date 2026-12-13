@@ -182,3 +182,36 @@ test('stale values disappear and mark capture requires fully released controls',
   s.raveneye_client_connected = false
   assert.equal(report(s).reading, null)
 })
+test('local plans can omit whole routes and preserve a previous library', async () => {
+  const local = {
+    ...plan,
+    atem_ip: '',
+    atem_connection_label: '',
+    sony_controller_ip: '',
+    visca_bind_ip: '',
+    lan_connection_label: '',
+  }
+  const saved = saveRig(emptyLibrary, id, local, null)
+  assert.equal(saved.rigs[0].plan.lens, plan.lens)
+  assert.throws(() => handoff(local))
+  for (const partial of [
+    { atem_ip: plan.atem_ip },
+    { lan_connection_label: 'Cable' },
+    { sony_controller_ip: plan.sony_controller_ip },
+    { raveneye_peer: '' },
+  ])
+    assert.throws(() => saveRig(emptyLibrary, id, { ...local, ...partial }, null))
+  const dir = await mkdtemp(join('.tmp', 'migration-'))
+  try {
+    const old = { ...saveRig(emptyLibrary, id, plan, null), version: 1 }
+    const prev = join(dir, 'rigs-v1.json'),
+      next = join(dir, 'rigs-v2.json')
+    await writeFile(prev, JSON.stringify(old))
+    assert.deepEqual((await readLibrary(next)).rigs, old.rigs)
+    await saveLibrary(next, saved)
+    assert.deepEqual(await readLibrary(next), saved)
+    assert.deepEqual(JSON.parse(await readFile(prev, 'utf8')), old)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

@@ -1,28 +1,19 @@
+import { prepare } from './runtime.mjs'
+import { cp } from 'node:fs/promises'
 import { packager } from '@electron/packager'
-import {
-  flipFuses,
-  FuseVersion,
-  FuseV1Options as F,
-  getCurrentFuseWire,
-  FuseState,
-} from '@electron/fuses'
+import { flipFuses, FuseVersion, FuseV1Options as F, getCurrentFuseWire, FuseState } from '@electron/fuses'
 import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { mkdir, readFile, rm, symlink, copyFile, readdir, writeFile, appendFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-import './icons.mjs'
 const [platform, arch] = process.argv.slice(2)
 const mac = platform === 'darwin'
 assert(
   (mac && arch === 'universal' && process.platform === 'darwin') ||
     (platform === 'win32' && arch === 'x64'),
 )
-const {
-  version,
-  devDependencies,
-  productName: name,
-} = JSON.parse(await readFile('package.json', 'utf8'))
+const { version, devDependencies, productName: name } = JSON.parse(await readFile('package.json', 'utf8'))
 const filename = 'PTZ-Thief-' + version + '-' + (mac ? 'macOS-' + arch : 'Windows-x64')
 const run = (bin, args, opts = {}) => execFileSync(bin, args, { stdio: 'inherit', ...opts })
 await mkdir('dist', { recursive: true })
@@ -56,6 +47,24 @@ async function nsis() {
   const license = await readFile('.cache/nsis-bundle/LICENSE', 'utf8')
   await appendFile(notices, '\n\n----- NSIS 3.12 (zlib compression) -----\n\n' + license)
 }
+const runtime = await prepare(platform)
+await appendFile(
+  notices,
+  '\n\n----- CPython 3.14.11 -----\n\nPTZ Thief bundles a subset of CPython with a private module search path and a relocated macOS executable. The standard library sources are unchanged.\n\n' +
+    (await readFile(join(runtime, 'LICENSE.txt'), 'utf8')),
+)
+for (const file of ['BMDSwitcherAPI.h', 'BMDSwitcherAPIDispatch.cpp', 'BMDSwitcherAPI.idl']) {
+  const data = await readFile(join(runtime, file), 'utf8')
+  assert(data.includes('-LICENSE-END-'))
+  await appendFile(
+    notices,
+    '\n----- Blackmagic ATEM Switchers SDK · ' +
+      file +
+      ' -----\n' +
+      data.slice(0, data.indexOf('*/') + 2) +
+      '\n',
+  )
+}
 if (!mac) await nsis()
 const [dir] = await packager({
   dir: resolve('.build'),
@@ -68,12 +77,18 @@ const [dir] = await packager({
   name,
   appBundleId: 'studio.ptzthief.desktop',
   appCategoryType: 'public.app-category.video',
-  icon: resolve('.tmp/icon.' + (mac ? 'icns' : 'ico')),
+  icon: resolve('assets/lookout/PTZ Thief.' + (mac ? 'icns' : 'ico')),
   prune: false,
   asar: true,
-  extraResource: [notices],
+  extraResource: [notices, resolve('.tmp/ptz-thief-relay.tgz')],
   win32metadata: { CompanyName: 'PTZ Thief contributors' },
-  extendInfo: { NSHighResolutionCapable: true },
+  extendInfo: {
+    NSHighResolutionCapable: true,
+    NSCameraUsageDescription: 'Preview Camera 6 from ATEM Thunderbolt Out and compare preset snapshots.',
+
+    NSLocalNetworkUsageDescription:
+      'Connect to the camera equipment you select for a supervised control session.',
+  },
 })
 const file = join(dir, name + (mac ? '.app' : '.exe'))
 if (mac)
@@ -81,6 +96,9 @@ if (mac)
     join(dir, 'LICENSES.chromium.html'),
     join(file, 'Contents/Resources/LICENSES.chromium.html'),
   )
+await cp(runtime, mac ? join(file, 'Contents/Resources/runtime') : join(dir, 'resources/runtime'), {
+  recursive: true,
+})
 const flags = {
   [F.RunAsNode]: false,
   [F.EnableNodeOptionsEnvironmentVariable]: false,

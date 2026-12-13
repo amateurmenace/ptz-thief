@@ -1,0 +1,111 @@
+// Compiles against Blackmagic's redistributable SDK headers.
+#include <BMDSwitcherAPI.h>
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <arpa/inet.h>
+
+template<class T> struct SdkRef {
+    T *p = nullptr;
+    ~SdkRef() { if (p) p->Release(); }
+    T *operator->() { return p; }
+    void **out() { return reinterpret_cast<void **>(&p); }
+};
+
+static std::string take(CFStringRef str) {
+    if (!str) return "";
+    char buffer[1024] = {};
+    CFStringGetCString(str, buffer, sizeof(buffer), kCFStringEncodingUTF8);
+    CFRelease(str);
+    std::string s(buffer);
+    for (char &c : s) if ((unsigned char)c < 32) c = ' ';
+    return s;
+}
+
+class Lost final : public IBMDSwitcherCallback {
+    std::atomic<ULONG> refs{1};
+public:
+    HRESULT QueryInterface(REFIID, LPVOID *out) override { *out = nullptr; return E_NOINTERFACE; }
+    ULONG AddRef() override { return ++refs; }
+    ULONG Release() override {
+        auto n = --refs;
+        if (n == 0) delete this;
+        return n;
+    }
+    HRESULT Notify(BMDSwitcherEventType type, BMDSwitcherVideoMode) override {
+        if (type == bmdSwitcherEventTypeDisconnected) std::_Exit(12);
+        return S_OK;
+    }
+};
+
+int main(int argc, char **argv) {
+    in_addr addr{};
+    if (argc < 3 || inet_pton(AF_INET, argv[1], &addr) != 1) return 2;
+    if (argc != 4 || std::string(argv[2]) != "sony-focus" || std::string(argv[3]) != "6") return 2;
+    constexpr int target = 6;
+    SdkRef<IBMDSwitcherDiscovery> discover{CreateBMDSwitcherDiscoveryInstance()};
+    if (!discover.p) { std::cerr << "ATEM SDK bundle unavailable\n"; return 3; }
+    SdkRef<IBMDSwitcher> sw;
+    BMDSwitcherConnectToFailure why{};
+    auto ip = CFStringCreateWithCString(nullptr, argv[1], kCFStringEncodingASCII);
+    auto result = discover->ConnectTo(ip, &sw.p, &why);
+    CFRelease(ip);
+    if (result != S_OK) { std::cerr << "ATEM connection failed " << why << "\n"; return 4; }
+    CFStringRef product = nullptr;
+    if (sw->GetProductName(&product) != S_OK) return 5;
+    std::string model = take(product);
+    if (model.find("Mini Extreme ISO G2") == std::string::npos) return 6;
+    SdkRef<IBMDSwitcherCameraControl> cc;
+    if (sw->QueryInterface(IID_IBMDSwitcherCameraControl, cc.out()) != S_OK) return 7;
+    SdkRef<IBMDSwitcherInputIterator> it;
+    if (sw->CreateIterator(IID_IBMDSwitcherInputIterator, it.out()) != S_OK) return 8;
+    bool allowed = false, onePush = false;
+    for (;;) {
+        SdkRef<IBMDSwitcherInput> item;
+        if (it->Next(&item.p) != S_OK || !item.p) break;
+        BMDSwitcherPortType port{};
+        BMDSwitcherInputId id{};
+        if (item->GetPortType(&port) != S_OK || port != bmdSwitcherPortTypeExternal ||
+            item->GetInputId(&id) != S_OK || id < 1 || id > 8) continue;
+        BMDSwitcherExternalPortType ext{};
+        bool hdmi = item->GetCurrentExternalPortType(&ext) == S_OK && ext == bmdSwitcherExternalPortTypeHDMI;
+        BMDSwitcherCameraControlParameterType kind{};
+        uint32_t count = 0;
+        bool focus = cc->GetParameterInfo(id, 0, 0, &kind, &count) == S_OK &&
+            kind == bmdSwitcherCameraControlParameterTypeFixedPoint16Bit && count == 1;
+        BMDSwitcherCameraControlParameterType afType{};
+        uint32_t afCount = 0;
+        bool af = hdmi && focus && cc->GetParameterInfo(id, 0, 1, &afType, &afCount) == S_OK
+            && afType == bmdSwitcherCameraControlParameterTypeVoidBool && afCount == 0;
+        if (id == target && hdmi && focus) {
+            allowed = true;
+            onePush = af;
+        }
+    }
+    if (!allowed) { std::cerr << "HDMI destination or SDK focus unavailable\n"; return 9; }
+    SdkRef<Lost> lost{new Lost};
+    if (sw->AddCallback(lost.p) != S_OK) return 10;
+    std::cout << "READY " << target << (onePush ? " AF" : "") << std::endl;
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        if (line == "ONE_PUSH" && onePush) {
+            // Instantaneous autofocus has no payload. No mode or camera changes.
+            if (cc->SetFlags(target, 0, 1, 0, nullptr) != S_OK) return 14;
+            std::cout << "ACCEPTED" << std::endl;
+            continue;
+        }
+        std::istringstream input(line);
+        double delta;
+        std::string extra;
+        if (!(input >> delta) || input >> extra || !std::isfinite(delta) ||
+            delta == 0 || std::abs(delta) > 0.0625) return 11;
+        // One relative step. Never assign an absolute focus from an estimate.
+        if (cc->OffsetFloats(target, 0, 0, 1, &delta) != S_OK) return 13;
+        std::cout << "ACCEPTED" << std::endl;
+    }
+    sw->RemoveCallback(lost.p);
+    return 0;
+}

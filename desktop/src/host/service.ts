@@ -24,7 +24,11 @@ export function poll(port = 8765, timeout = 1200): Promise<Snapshot> {
         hostname: '127.0.0.1',
         port,
         path: '/status',
-        headers: { Accept: 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          'Cache-Control': 'no-store',
+          Origin: 'http://127.0.0.1:' + port,
+        },
         agent: false,
       },
       (res) => {
@@ -83,7 +87,7 @@ export async function adapters(): Promise<Adapter[]> {
 }
 // UDP connect selects a local source in the OS routing table. No send, no
 // device probes, no VISCA port ownership. Never run automatically.
-function sourceFor(peer: string): Promise<string | null> {
+export function sourceFor(peer: string): Promise<string | null> {
   return new Promise((resolve) => {
     const socket = createSocket('udp4')
     let done = false
@@ -104,6 +108,10 @@ function sourceFor(peer: string): Promise<string | null> {
 export async function checkRoutes(plan: Plan) {
   const info = await adapters()
   return Promise.all(
-    routeKeys.map(async (key) => matchRoute(plan, key, info, await sourceFor(plan[routes[key].ip]))),
+    routeKeys.map(async (key) =>
+      plan[routes[key].ip]
+        ? matchRoute(plan, key, info, await sourceFor(plan[routes[key].ip]))
+        : { ok: false, reason: 'Unused', device: null, source: null },
+    ),
   )
 }

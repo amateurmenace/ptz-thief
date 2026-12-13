@@ -1,40 +1,79 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   SlidersHorizontal,
   BookOpen,
   Radio,
   MonitorDot,
+  Joystick,
   Aperture,
   AudioLines,
   ChevronDown,
+  ScrollText,
+  Clock3,
   Play,
 } from 'lucide-react'
 import { emptyLibrary, type Library } from '../core/profile.ts'
 import type { Source } from '../core/status.ts'
 import { useFeed } from './feed.ts'
 import { Footer, Monitor } from './Monitor.tsx'
+import { Studio } from './Studio.tsx'
+import { Presenter, DisplayWindow, useDesk } from './Presenter.tsx'
+import { Control } from './Control.tsx'
 import { Setup } from './Setup.tsx'
 import { Diagnostics } from './Diagnostics.tsx'
 import { Lens } from './Lens.tsx'
 import { Dialog, Dot, Notice } from './common.tsx'
 import './app.css'
 const tabs = {
+  Control: Joystick,
   Monitor: MonitorDot,
+  Prompter: ScrollText,
+  Clock: Clock3,
   'Rig setup': SlidersHorizontal,
   'Lens marks': Aperture,
   Diagnostics: AudioLines,
 }
 type Tab = keyof typeof tabs
 function App({ version, preview }: { version: string; preview: boolean }) {
+  const desk = useDesk()
   const [source, setSource] = useState<Source>(preview ? 'demo' : 'bridge')
-  const feed = useFeed(source)
+  const [locked, lock] = useState(false)
+  const [studio, link] = useState(false)
+  const attaching = useRef(false)
+  const [internal, setInternal] = useState(false)
+  async function attach(embedded = false) {
+    if (attaching.current || locked || edited) return
+    attaching.current = true
+    try {
+      if (embedded) {
+        const error = await window.ptz.integrate()
+        if (error) {
+          say(error)
+          return
+        }
+      } else if (!(await window.ptz.attach())) throw Error()
+      setInternal(embedded)
+      say('')
+      lock(true)
+      link(true)
+      window.scrollTo(0, 0)
+    } catch {
+      say('Finish editing or disconnect the built-in engine before connecting.')
+    } finally {
+      attaching.current = false
+    }
+  }
+  const [checkBridge, checking] = useState(false)
   const [lib, store] = useState<Library>(emptyLibrary),
     [ready, loaded] = useState(false),
     [broken, fail] = useState(false)
-  const [page, change] = useState<Tab>('Monitor'),
+  const [page, change] = useState<Tab>(preview ? 'Monitor' : 'Control'),
     [edited, edit] = useState(false),
     [next, request] = useState<Tab | null>(null)
+  const local = page === 'Control'
+  const presenting = page === 'Prompter' || page === 'Clock'
+  const feed = useFeed(local ? 'bridge' : source, presenting || locked || (local && !checkBridge))
   const [popup, open] = useState<'guide' | 'source' | null>(null),
     [busy, block] = useState(false),
     [note, show] = useState(''),
@@ -57,7 +96,7 @@ function App({ version, preview }: { version: string; preview: boolean }) {
     window.ptz.dirty(v)
   }, [])
   function go(tab: Tab) {
-    if (page === tab || busy) return
+    if (locked || page === tab || busy) return
     show('')
     if (edited) request(tab)
     else {
@@ -90,13 +129,13 @@ function App({ version, preview }: { version: string; preview: boolean }) {
     <>
       <header className="top">
         <div className="brand">
-          <img src="mark.svg" alt="" />
-          PTZ Thief
+          <img src="ptz-thief.svg" alt="PTZ Thief" width="152" height="35" />
         </div>
         <nav>
           {Object.entries(tabs).map(([tab, Icon]) => (
             <button
               key={tab}
+              disabled={locked && tab !== page}
               aria-current={page === tab ? 'page' : undefined}
               onClick={() => go(tab as Tab)}
             >
@@ -107,29 +146,54 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           ))}
         </nav>
         <div className="actions">
-          <button
-            className={'source ' + (source === 'demo' ? 'demo' : '')}
-            onClick={() => open('source')}
-          >
-            {source === 'demo' ? (
-              <>
-                <Play />
-                Demo
-              </>
-            ) : (
-              <>
-                <Dot on={!!feed.status} />
-                {feed.status
-                  ? feed.status.mode === 'hardware'
-                    ? 'Local bridge'
-                    : 'Simulation'
-                  : 'Offline'}
-              </>
-            )}
-            <ChevronDown />
-          </button>
+          {presenting ? (
+            <span className="kicker desk-local">Local displays</span>
+          ) : (
+            <button
+              disabled={locked}
+              title={local ? 'Monitor a separate bridge' : undefined}
+              className={'source ' + (source === 'demo' ? 'demo' : '')}
+              onClick={() => {
+                if (local) {
+                  setSource('bridge')
+                  go('Monitor')
+                } else open('source')
+              }}
+            >
+              {local ? (
+                locked ? (
+                  studio ? (
+                    'Running bridge'
+                  ) : (
+                    'Built-in engine'
+                  )
+                ) : (
+                  <>
+                    <Radio />
+                    Monitor bridge
+                  </>
+                )
+              ) : source === 'demo' ? (
+                <>
+                  <Play />
+                  Demo
+                </>
+              ) : (
+                <>
+                  <Dot on={!!feed.status} />
+                  {feed.status
+                    ? feed.status.mode === 'hardware'
+                      ? 'Local bridge'
+                      : 'Simulation'
+                    : 'Offline'}
+                </>
+              )}
+              {!local && <ChevronDown />}
+            </button>
+          )}
           <button
             className="icon guide"
+            disabled={locked}
             title="Operator guide"
             aria-label="Operator guide"
             onClick={() => open('guide')}
@@ -140,21 +204,41 @@ function App({ version, preview }: { version: string; preview: boolean }) {
       </header>
       {broken && (
         <Notice tone="bad">
-          Could not read saved rigs. Your file is preserved. Ask your technician to check rigs-v1.json in
-          the PTZ Thief data folder. Saving is disabled.
+          Could not read saved rigs. Your file is preserved. Ask your technician to check the saved rig
+          files in the PTZ Thief data folder. Saving is disabled.
         </Notice>
       )}
       {error && <Notice tone="bad">{error}</Notice>}
-      {feed.lostArmed && (
+      {!studio && feed.lostArmed && (
         <Notice tone="bad">
           Bridge signal lost while armed. Release the controls and check the rig in person. Stop from the
           bridge.
         </Notice>
       )}
-      {feed.status?.armed && page !== 'Monitor' && (
+      {!studio && feed.status?.armed && page !== 'Monitor' && (
         <Notice tone="bad">Bridge armed · Use the separate bridge controls to stop.</Notice>
       )}
-      {page === 'Monitor' ? (
+      {studio ? (
+        <Studio
+          internal={internal}
+          leave={(error) => {
+            link(false)
+            lock(false)
+            say(error || '')
+          }}
+        />
+      ) : page === 'Control' ? (
+        <Control
+          attach={attach}
+          checking={checking}
+          rig={rig}
+          lock={lock}
+          feed={feed}
+          setup={() => go('Rig setup')}
+        />
+      ) : presenting ? (
+        <Presenter key={page} store={desk} view={page === 'Prompter' ? 'prompter' : 'clock'} />
+      ) : page === 'Monitor' ? (
         <Monitor feed={feed} go={go} demo={demo} />
       ) : page === 'Diagnostics' ? (
         <Diagnostics feed={feed} demo={demo} />
@@ -165,7 +249,24 @@ function App({ version, preview }: { version: string; preview: boolean }) {
           <Lens {...props} setup={() => go('Rig setup')} />
         )
       ) : null}
-      <Footer feed={feed} go={() => go('Diagnostics')} />
+      {studio ? null : presenting ? (
+        <footer>
+          <span>{page === 'Prompter' ? 'Space · Play or pause' : 'Space · Start or pause'}</span>
+          {page === 'Prompter' && <span>↑ ↓ Speed &nbsp; ← → Paragraph</span>}
+          <span>Displays stay open across tabs</span>
+        </footer>
+      ) : page === 'Control' ? (
+        <footer>
+          <span>
+            <Joystick />
+            Built-in engine
+          </span>
+          <span>{locked ? 'Disconnect to change views' : 'No session'}</span>
+          <span>Monitor · Read only</span>
+        </footer>
+      ) : (
+        <Footer feed={feed} go={() => go('Diagnostics')} />
+      )}
       {note && (
         <div className="toast" role="status">
           {note}
@@ -216,43 +317,66 @@ function App({ version, preview }: { version: string; preview: boolean }) {
               Demo<p>Explore generated signals without a bridge.</p>
             </div>
           </button>
-          <p>Switching views or closing PTZ Thief never stops an active session.</p>
+          <p>External bridge sessions stay active when PTZ Thief closes.</p>
         </Dialog>
       )}
       {popup === 'guide' && (
         <Dialog title="Operator guide" close={() => open(null)}>
           <h3>Start offline</h3>
           <p>
-            Save one profile per mounting in Rig setup. Choose the existing controller, RavenEye and ATEM
-            adapters. Check routes before exporting. No settings are written to devices.
+            Start with Rehearsal. Save a rig name, lens and RavenEye path in Rig setup. Sony and ATEM
+            entries are optional. Saving changes no device settings.
+          </p>
+          <h3>Prompter and Clock</h3>
+          <p>
+            Choose Prompter to paste or import a script. Edits reset playback. Clock offers a countdown,
+            stopwatch and local time. Each tool has an independent display window. Cues appear on both until
+            cleared. Scripts and settings stay on this computer. Closing the app closes both displays and
+            resets playback.
+          </p>
+          <h3>Start Studio</h3>
+          <p>
+            Use Setup check to check Blackmagic software. Save a rig and its measured lens marks, close
+            Ronin, then choose Start built-in bridge. The camera connects disarmed. Disconnect closes the
+            built-in engine.
+          </p>
+          <h3>Connect to a running bridge</h3>
+          <p>
+            On the bridge computer, choose Control → Connect to running bridge. This opens the Sony 01-05
+            desk. Use Connect picture while disarmed for ATEM Thunderbolt Out, Camera 6. Arm separately.
+            Stop bridge affects the connected rig.
           </p>
           <h3>Monitor a bridge</h3>
           <p>
-            Choose Local bridge for live data from a compatible service on this computer. The app only
-            reads status. Use Demo for a generated example.
+            Choose Local bridge for live data from a compatible service on this computer. Monitor is
+            read-only. Use Demo for a generated example.
+          </p>
+          <h3>Use the built-in engine</h3>
+          <p>
+            Try Control → Rehearsal first. The experimental hardware modes require a separate handoff. Sony
+            works directly or through the optional Companion relay. Escape and focus loss disarm the
+            built-in engine. Disconnect before leaving Control.
           </p>
           <h3>Read the signals</h3>
           <p>
             Commands show signed requests sampled twice a second. Short steps can fall between samples.
-            Check the raw zoom report for motor feedback and inspect the image for focus. No physical
-            pose is reported.
+            Check the raw zoom report for motor feedback and inspect the image for focus. The bridge may
+            supply raw pan and tilt counts. These are not angles.
           </p>
           <h3>Prepare a handoff</h3>
           <p>
-            Export a saved profile for another editor or a technician handoff for a separate bridge.
-            Verify the lens and routes again on the destination. Keep files private.
+            Export a saved profile for another editor or a technician handoff for a separate bridge. Verify
+            the lens and routes again on the destination. Keep files private.
           </p>
           <Notice>
-            Stay with an active rig. Stop on the bridge and verify the result in person. Quitting this
-            app has no effect on motion.
+            Stay with the rig and check stops in person. External bridges have their own stop controls.
+            Escape requests Stop for a session started here. Use the physical stop if delivery is uncertain.
           </Notice>
           <div className="row">
             <small>PTZ Thief · {version}</small>
             <button
               className="bare"
-              onClick={() =>
-                window.ptz.notices().catch(() => say('The notices file could not be opened.'))
-              }
+              onClick={() => window.ptz.notices().catch(() => say('The notices file could not be opened.'))}
             >
               Third-party notices
             </button>
@@ -262,4 +386,7 @@ function App({ version, preview }: { version: string; preview: boolean }) {
     </>
   )
 }
-window.ptz.info().then((info) => createRoot(document.getElementById('root')!).render(<App {...info} />))
+const root = createRoot(document.getElementById('root')!)
+if (location.hash === '#display-prompter' || location.hash === '#display-clock') {
+  root.render(<DisplayWindow view={location.hash === '#display-clock' ? 'clock' : 'prompter'} />)
+} else window.ptz.info().then((info) => root.render(<App {...info} />))

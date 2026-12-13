@@ -85,8 +85,32 @@ export const planSchema = z
       if (p[k] && addrs.some((o) => o !== k && p[k] === p[o]))
         ctx.addIssue({ code: 'custom', path: [k], message: 'Each device needs a different address.' })
   })
+// A local rig may omit the Sony and ATEM paths. Partially entered paths are invalid.
+export const localPlanSchema = planSchema
+  .safeExtend({
+    lan_connection_label: label.or(z.literal('')),
+    sony_controller_ip: ipv4.or(z.literal('')),
+    visca_bind_ip: ipv4.or(z.literal('')),
+    atem_connection_label: label.or(z.literal('')),
+    atem_ip: ipv4.or(z.literal('')),
+  })
+  .superRefine((p, ctx) => {
+    for (const group of [
+      ['lan_connection_label', 'sony_controller_ip', 'visca_bind_ip'],
+      ['atem_connection_label', 'atem_ip'],
+    ] as const) {
+      if (group.some((key) => !!p[key]))
+        for (const key of group)
+          if (!p[key])
+            ctx.addIssue({
+              code: 'custom',
+              path: [key],
+              message: 'Complete this route or clear all its text fields.',
+            })
+    }
+  })
 export function planErrors(plan: Plan) {
-  const result = planSchema.safeParse(plan)
+  const result = localPlanSchema.safeParse(plan)
   const errors: Partial<Record<Field, string>> = {}
   if (!result.success)
     for (const issue of result.error.issues) {
@@ -112,14 +136,14 @@ export const marksSchema = z
   })
 export type Marks = z.infer<typeof marksSchema>
 export const rigSchema = z.strictObject({
-  plan: planSchema,
+  plan: localPlanSchema,
   marks: marksSchema.nullable(),
   id: z.uuid(),
 })
 export type Rig = z.infer<typeof rigSchema>
 export const librarySchema = z
   .strictObject({
-    version: z.literal(1),
+    version: z.literal(2),
     selected: z.uuid().nullable(),
     rigs: z.array(rigSchema).max(100),
   })
@@ -130,7 +154,7 @@ export const librarySchema = z
       new Set(v.rigs.map((r) => r.plan.site.trim().toLowerCase())).size === v.rigs.length,
   )
 export type Library = z.infer<typeof librarySchema>
-export const emptyLibrary: Library = { version: 1, selected: null, rigs: [] }
+export const emptyLibrary: Library = { version: 2, selected: null, rigs: [] }
 export function sameMount(a: Plan, b: Plan) {
   return (
     a.lens === b.lens &&

@@ -1,3 +1,5 @@
+import { modules } from './runtime.mjs'
+import { checkWindowsIcons } from './icons.mjs'
 import { listPackage, extractFile } from '@electron/asar'
 import { mkdir, rm, readFile, copyFile, writeFile, readdir, lstat, rename } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -23,6 +25,7 @@ const allowed = [
   'web/app.js',
   'web/app.css',
   'web/mark.svg',
+  'web/ptz-thief.svg',
   'web/rig.svg',
   'web/index.html',
   'web/inter-latin-wght-normal.woff2',
@@ -52,10 +55,22 @@ async function add(name, buffer) {
   await writeFile(join(temp, name), buffer)
   sums.push(hash(buffer) + '  ' + name)
 }
+const moduleFile = 'ptz-thief-relay.tgz'
+const companion = await plain(join('.tmp', moduleFile))
+for (const file of [
+  'main.js',
+  'package.json',
+  'companion/manifest.json',
+  'companion/HELP.md',
+  'companion/THIRD-PARTY.txt',
+]) {
+  check(file, await plain(join('.tmp/companion/pkg', file)))
+}
 let notices = ''
 for (const [key, [suffix, path]] of Object.entries(packages)) {
   if (key !== target && target !== 'all') continue
   const base = join('dist', path)
+  assert.equal(hash(await plain(join(base, moduleFile))), hash(companion), 'Stale Companion package')
   const asar = join(base, 'app.asar')
   const entries = listPackage(asar)
     .map((e) => e.replaceAll('\\', '/').slice(1))
@@ -65,15 +80,79 @@ for (const [key, [suffix, path]] of Object.entries(packages)) {
     if (entry === 'web') continue
     const data = extractFile(asar, entry)
     check(entry, data)
+    if (entry === 'web/ptz-thief.svg')
+      assert(data.equals(await plain('assets/lookout/ptz-thief.svg')), 'Unexpected desktop logo')
+    if (entry === 'web/app.js') {
+      for (const label of [
+        'Start built-in bridge',
+        'Setup check',
+        'Recall lab',
+        'Teleprompter',
+        'Studio clock',
+        'Open display',
+        'Transition seconds',
+      ])
+        assert(data.includes(label), key + ' app is missing ' + label)
+    }
     if (entry === 'package.json') assert.equal(JSON.parse(data.toString()).version, version)
     else assert.equal(hash(data), hash(await plain(join('.build', entry))), 'Stale build: ' + entry)
   }
+  const runtime = join(base, 'runtime')
+  const prepared = join('.tmp', 'runtime-' + (key === 'mac' ? 'darwin' : 'win32'))
+  const contents = async (folder) =>
+    (await readdir(folder, { recursive: true, withFileTypes: true }))
+      .flatMap((d) => {
+        assert(!d.isSymbolicLink(), 'Runtime symlink')
+        return d.isFile()
+          ? [
+              join(d.parentPath, d.name)
+                .slice(folder.length + 1)
+                .replaceAll('\\', '/'),
+            ]
+          : []
+      })
+      .sort()
+  const files = await contents(runtime)
+  assert.deepEqual(files, await contents(prepared), 'Runtime files changed since packaging')
+  assert.deepEqual(
+    files.filter((name) => name.startsWith('engine/')),
+    modules.map((name) => 'engine/' + name).sort(),
+  )
+  for (const file of files) {
+    const data = await plain(join(runtime, file))
+    assert.equal(hash(data), hash(await plain(join(prepared, file))), 'Runtime mismatch ' + file)
+    if (file.startsWith('engine/')) {
+      assert.equal(hash(data), hash(await plain(file)), 'Stale engine module ' + file)
+      check(file, data)
+    }
+  }
+  console.log('Verified embedded runtime', key, files.length, 'files')
   const notice = (await plain(join(base, 'THIRD-PARTY-NOTICES.txt'))).toString()
   assert(notice.includes('lucide-react') && notice.includes('electron ') && notice.includes('zod '))
-  if (key === 'windows') assert(notice.includes('NSIS 3.12'))
+  for (const file of ['BMDSwitcherAPI.h', 'BMDSwitcherAPIDispatch.cpp', 'BMDSwitcherAPI.idl']) {
+    assert(notice.includes('Blackmagic ATEM Switchers SDK · ' + file))
+    assert((await plain(join(runtime, file))).equals(await plain('native/sdk/' + file)))
+  }
+  assert(files.includes(key === 'windows' ? '_ctypes.pyd' : 'atem-focus'))
+  assert(
+    files.includes(
+      key === 'windows' ? 'libffi-8.dll' : 'PTZ Thief Frame Check.app/Contents/MacOS/FrameCheck',
+    ),
+  )
+  assert(notice.includes('CPython 3.14.11') && notice.includes('Python Software Foundation'))
+  if (key === 'windows')
+    assert(notice.includes('NSIS 3.12') && notice.includes('Microsoft Distributable Code'))
   if (notice.length > notices.length) notices = notice
   const name = prefix + suffix
   const buf = await plain(join('dist', name))
+  if (key === 'mac') {
+    const icon = await plain('assets/lookout/PTZ Thief.icns')
+    assert(icon.equals(await plain(join(base, 'electron.icns'))), 'Unexpected Mac icon')
+  } else {
+    const icon = await plain('assets/lookout/PTZ Thief.ico')
+    checkWindowsIcons(icon, await plain(join(base, '..', 'PTZ Thief.exe')), 'PTZ Thief.exe')
+    checkWindowsIcons(icon, buf, name)
+  }
   assert(
     buf.length > 50_000_000 &&
       (key === 'windows'
@@ -84,7 +163,8 @@ for (const [key, [suffix, path]] of Object.entries(packages)) {
   console.log('Checked package', name)
 }
 await add('THIRD-PARTY-NOTICES.txt', Buffer.from(notices))
-for (const doc of ['INSTALL.md', 'RELEASE-NOTES.md']) {
+await add(moduleFile, companion)
+for (const doc of ['INSTALL.md', 'RELEASE-NOTES.md', 'COMPANION.md', 'BRIDGE.md']) {
   const buf = await plain(join('docs', doc))
   check(doc, buf)
   await add(doc, buf)
@@ -97,15 +177,74 @@ for (const line of sums) {
   assert.equal(hash(await readFile(join(out, name))), expected)
 }
 console.log('Verified', sums.length, 'checksums in', out)
-// Public source is a standalone allowlist, with no dependency on a parent Git checkout.
+// Explicitly allowlist distributable code. Never traverse local profile or capture data.
 if (target === 'all') {
   const files = [
     '.gitignore',
+    '.gitattributes',
     'README.md',
     'package-lock.json',
     'package.json',
     'tsconfig.json',
     'assets/mark.svg',
+    'assets/lookout/ptz-thief.svg',
+    'assets/lookout/PTZ Thief.icns',
+    'assets/lookout/PTZ Thief.ico',
+    ...modules.map((file) => 'engine/' + file),
+    'engine-snapshot.sha256',
+    'scripts/snapshot.py',
+    'scripts/runtime.mjs',
+    'scripts/prepare.mjs',
+    'test/worker.py',
+    'test/legacy.py',
+    'native/bridge.cpp',
+    'native/build.sh',
+    'native/framing.mm',
+    'native/picture.hpp',
+    'native/sdk/BMDSwitcherAPI.h',
+    'native/sdk/BMDSwitcherAPIDispatch.cpp',
+    'native/sdk/BMDSwitcherAPI.idl',
+    'src/host/embedded.ts',
+    'src/ui/Tools.tsx',
+    'docs/recall-lab.png',
+    'docs/setup-check.png',
+    'test/runtime.test.ts',
+    'src/core/engine.ts',
+    'src/host/engine.ts',
+    'src/ui/Control.tsx',
+    'src/ui/Studio.tsx',
+    'src/ui/Presenter.tsx',
+    'src/ui/presenter.css',
+    'src/core/presenter.ts',
+    'src/ui/Transitions.tsx',
+    'src/core/transitions.ts',
+    'test/presenter-ui.mjs',
+    'test/presenter.test.ts',
+    'test/transition-contract.py',
+    'docs/prompter.png',
+    'docs/clock.png',
+    'src/ui/studio.css',
+    'src/host/studio.ts',
+    'src/core/studio.ts',
+    'test/studio-fixture.ts',
+    'test/studio.test.ts',
+    'test/studio-ui.mjs',
+    'docs/BRIDGE.md',
+    'docs/studio.png',
+    'docs/preset-check.png',
+    'docs/rehearsal.png',
+    'docs/ENGINE.md',
+    'docs/COMPANION.md',
+    'docs/control.png',
+    'docs/companion.png',
+    'relay/main.cjs',
+    'relay/manifest.json',
+    'relay/transport.cjs',
+    'relay/HELP.md',
+    'scripts/relay.mjs',
+    'src/host/relay.ts',
+    'test/shared.py',
+    'test/relay.test.ts',
     'src/core/api.ts',
     'src/core/demo.ts',
     'src/core/status.ts',
@@ -142,7 +281,7 @@ if (target === 'all') {
     'docs/RELEASE-NOTES.md',
     'docs/RELEASING.md',
   ]
-  const source = 'release/source'
+  const source = 'release/local-source-v' + version
   await rm(source, { recursive: true, force: true })
   for (const file of files) {
     check(file, await plain(file))
@@ -156,11 +295,7 @@ if (target === 'all') {
   await copyFile('../' + workflow, join(source, workflow))
   await writeFile(
     join(source, 'README.md'),
-    '# PTZ Thief\n\nA desktop setup and monitoring app for camera operators. See the [installation guide](desktop/docs/INSTALL.md) and [project documentation](desktop/README.md).\n',
+    '# PTZ Thief\n\nIntegrated desktop camera control for macOS and Windows. See the [installation guide](desktop/docs/INSTALL.md) and [project documentation](desktop/README.md).\n',
   )
-  console.log(
-    'Standalone source prepared:',
-    (await readdir(source, { recursive: true })).length,
-    'entries',
-  )
+  console.log('Standalone source prepared:', (await readdir(source, { recursive: true })).length, 'entries')
 }
