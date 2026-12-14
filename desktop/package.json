@@ -1,7 +1,7 @@
 {
   "name": "ptz-thief",
   "productName": "PTZ Thief",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "Rig setup and real-time monitoring for PTZ camera operators",
   "author": "PTZ Thief contributors",

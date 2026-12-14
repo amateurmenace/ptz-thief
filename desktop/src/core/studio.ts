@@ -89,6 +89,15 @@ export const bridgeFields = {
       store_ready: flag,
       reason: text.nullish(),
       last_event: text.nullish(),
+      last_recall: z
+        .object({
+          id: n,
+          number: n,
+          origin: z.array(n).length(4).optional(),
+          target: z.array(n).length(4).optional(),
+          error: text.optional(),
+        })
+        .nullish(),
       recall_available: flag.optional(),
       direct_supported: flag.optional(),
       moving_to: preset.nullish(),

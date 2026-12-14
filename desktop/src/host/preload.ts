@@ -7,6 +7,7 @@ const api: API = {
   startDesk: (input) => call('startDesk', input),
   desk: (input) => call('desk', input),
   display: (view) => call('display', view),
+  saveLog: (text) => call('saveLog', text),
   saveText: (text) => call('saveText', text),
   exportTimes: (times) => call('exportTimes', times),
   integrate: () => call('integrate'),

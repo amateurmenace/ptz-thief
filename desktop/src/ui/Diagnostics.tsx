@@ -1,3 +1,4 @@
+import { Journal } from './Journal.tsx'
 import { Cable, Radio, ArrowRight, Activity, ScanLine } from 'lucide-react'
 import { routeKeys, routes } from '../core/profile.ts'
 import { Data, Dot, Notice, onOff, names } from './common.tsx'
@@ -51,6 +52,7 @@ export function Diagnostics({
           )}
         </div>
       </div>
+      <Journal />
       {!s ? (
         <section className="panel form-section">
           <h2>{feed.error ? offline[feed.error] : 'Connecting…'}</h2>

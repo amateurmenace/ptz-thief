@@ -1,6 +1,6 @@
 // Only generated color bars and a disposable loopback server. No camera access.
 import { _electron } from 'playwright-core'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
@@ -222,8 +222,30 @@ try {
   await button('Rig clear · Arm').click()
   await text('Armed · 4:50').waitFor()
   const stopsBefore = hits.filter((x) => x.path === '/stop').length
-  await button('Bridge health and settings').click()
+  s.presets.last_recall = {
+    id: 7,
+    number: 2,
+    origin: [216, 66, 0, 1345],
+    target: [5, -1, 0, 2959],
+    error: 'Rejected 192.0.2.42 token=private-test-value',
+  }
+  await page.waitForTimeout(550)
+  delete s.presets.last_recall
+  await button('Bridge settings').click()
   await page.getByRole('heading', { name: 'Diagnostics' }).waitFor()
+  await button('Issues only').click()
+  await page
+    .locator('.journal-list')
+    .getByText(/Preset 2 .*216\/66\/0\/1345/)
+    .waitFor()
+  await button('Pause view').click()
+  await button('Export log').click()
+  await page.getByText(/Exported \d+ events/).waitFor()
+  const log = await readFile(resolve(home, 'test-diagnostics.txt'), 'utf8')
+  assert.match(log, /WARN \| Recall .*Preset 2 .*Rejected \[address\] \[private\]/)
+  assert.match(log, /INFO \| Bridge .*Armed/)
+  assert.doesNotMatch(log, /192\.0\.2\.42|private-test-value|data:image|127\.0\.0\.1/)
+  await button('Resume').click()
   await button('Tool Suite').click()
   await button('Clock').click()
   await button('About').click()

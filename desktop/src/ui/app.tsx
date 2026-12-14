@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useJournal } from './Journal.tsx'
 import { createRoot } from 'react-dom/client'
 import {
   SlidersHorizontal,
@@ -113,6 +114,20 @@ function App({ version, preview }: { version: string; preview: boolean }) {
     [busy, block] = useState(false),
     [note, show] = useState(''),
     [error, say] = useState('')
+  useJournal(
+    feed,
+    multi ? row : null,
+    error,
+    single
+      ? studio
+        ? internal
+          ? 'Built-in bridge'
+          : 'Joined bridge'
+        : 'Test session'
+      : multi
+        ? 'Multi-rig'
+        : 'Idle',
+  )
   useEffect(() => {
     window.ptz
       .read()

@@ -628,6 +628,35 @@ function register() {
     })
     return true
   })
+  handle('saveLog', async (text) => {
+    if (smoke || typeof text !== 'string' || text.length > 600000) throw Error()
+    const now = new Date().toISOString().replace(/[:.]/g, '-')
+    const result = testing
+      ? { canceled: false, filePath: join(app.getPath('userData'), 'test-diagnostics.txt') }
+      : await dialog.showSaveDialog(win, {
+          title: 'Export diagnostics log',
+          defaultPath: 'PTZ-Thief-' + now + '.txt',
+          filters: [{ name: 'Diagnostic log', extensions: ['txt'] }],
+          properties: ['dontAddToRecent', 'showOverwriteConfirmation'],
+        })
+    if (result.canceled) return false
+    if (!result.filePath?.toLowerCase().endsWith('.txt')) throw Error()
+    await writeFile(
+      result.filePath,
+      'PTZ Thief ' +
+        app.getVersion() +
+        ' · ' +
+        process.platform +
+        ' ' +
+        process.arch +
+        ' · ' +
+        now +
+        ' UTC\n' +
+        text,
+      { mode: 0o600 },
+    )
+    return true
+  })
   handle('saveText', async (text) => {
     if (connecting || smoke || typeof text !== 'string' || text.length > 60000) throw Error()
     const result = await dialog.showSaveDialog(win, {

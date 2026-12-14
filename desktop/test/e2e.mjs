@@ -179,6 +179,8 @@ try {
     'https://brooklineinteractive.org/',
     'https://communityai.studio/',
   ])
+  await page.getByRole('heading', { name: /A PTZ camera with a cinema-level sensor/ }).waitFor()
+  assert.match(await page.locator('.byline').innerText(), /with AI in 2026 at/)
   await shot('about')
   await nav('Diagnostics')
   await page.locator('.telemetry').waitFor()

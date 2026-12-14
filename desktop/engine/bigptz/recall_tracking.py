@@ -65,14 +65,16 @@ class Sweep:
     return value is an integer pair for the caller, never a packet.
     """
 
-    def __init__(self, move, gain, lag, *, tracking=True):
+    def __init__(self, move, gain, lag, *, tracking=True, windows=1):
         if (
+            type(windows) is not int or not 1 <= windows <= 4
+            or
             len(gain) != 2
             or len(lag) != 2
             or not all(math.isfinite(g) and g > 0 for g in gain)
             or not all(0 <= d <= 1.5 for d in lag)
-            or any(abs(x) > cap for x, cap in zip(move.delta[:2], (96, 100), strict=True))
-            or sum(map(abs, move.delta[:2])) > 154
+            or any(abs(x) > cap * windows for x, cap in zip(move.delta[:2], (96, 100), strict=True))
+            or sum(map(abs, move.delta[:2])) > 154 * windows
         ):
             raise ValueError("Outside the two-shot model")
         self.curve = move.axes.curve

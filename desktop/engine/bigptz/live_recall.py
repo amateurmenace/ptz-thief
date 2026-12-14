@@ -7,7 +7,10 @@ from .recall_tracking import Sweep, Feedback
 from .raveneye import SONY_AXIS_MAX
 from .control import Coordinator, Jog
 from .axis_run import context, resting, PULSE, SETTLE, ShortAxes, fresh_window
-from .visual_recall import PositionRun, Segment, reachable, pose_for, within
+from .visual_recall import (
+    PositionRun, Segment, reachable, pose_for, within,
+    MAX_PAN, MAX_TILT, MAX_AXIS_DISTANCE, MAX_LEG_STEPS,
+)
 from .recall import LensLeg
 from .zoom_run import TOLERANCE
 from .zoom_stop import zoom_marks
@@ -39,6 +42,23 @@ class DirectZoom(Segment):
             r.zoom_direction = step if self.goal > self.origin else -step
             c.active["zoom"].command = (r.zoom_direction / 32,)
         super().advance(c)
+
+
+def recall_windows(origin, target):
+    """Size the direct route independently of the single-leg commissioning test."""
+    if not all(len(p) == 4 and all(type(v) is int for v in p) for p in (origin, target)):
+        raise Unavailable("Invalid position data. Store this preset again.")
+    if any(abs(v) >= 32750 for v in (*origin[:3], *target[:3])):
+        raise Unavailable("Position near a telemetry boundary. Check the gimbal reference.")
+    pan, tilt, roll = [abs(target[i] - origin[i]) for i in range(3)]
+    if roll > 3:
+        raise Unavailable(f"Roll differs by {roll} counts. Check the mounting and gimbal reference.")
+    windows = max(1, math.ceil(pan / MAX_PAN), math.ceil(tilt / MAX_TILT),
+                  math.ceil((pan + tilt) / MAX_AXIS_DISTANCE))
+    # Bound the overall uncommissioned route as well as each feedback interval.
+    if windows > 4:
+        raise Unavailable(f"Long recall exceeds four tracking windows (pan {pan}, tilt {tilt}). Frame closer.")
+    return windows
 
 
 class LiveRecall(PositionRun):
@@ -82,8 +102,12 @@ class LiveRecall(PositionRun):
             self.target = pose_for(shot)
         except KeyError as exc:
             raise Unavailable("Incomplete preset. Store a new position") from exc
-        if not reachable(self.base, self.target):
-            raise Unavailable("Outside measured pan, tilt or roll range. Frame closer and retry")
+        if getattr(c.presets, "last_recall", None) is not None:
+            c.presets.last_recall.update(origin=self.base, target=self.target)
+        self.windows = recall_windows(self.base, self.target)
+        self.checkpoint = self.base
+        self.checkpoint_at = c.raven.link.axes.data[-1][0]
+        self.step_limit = MAX_LEG_STEPS * self.windows
         self.zoom = None
         self.segments = self.leg = 0
         self.confirmed = False
@@ -96,7 +120,7 @@ class LiveRecall(PositionRun):
         }
         if problem := self.check(c):
             raise Unavailable(problem)
-        c.raven.link.log("direct_start", number=number, origin=self.base, target=self.target)
+        c.raven.link.log("direct_start", number=number, origin=self.base, target=self.target, windows=self.windows)
 
     def preset(self, c, action, n, selected):
         if selected and (action == "speed" or (n == self.number and action == "recall")):
@@ -114,7 +138,26 @@ class LiveRecall(PositionRun):
         raise Unavailable(c.reason)
 
     def check(self, c):
-        return super().check(c) or (self.zoom.check(c) if self.zoom else None)
+        issue = super().check(c) or (self.zoom.check(c) if self.zoom else None)
+        if issue or self.windows == 1:
+            return issue
+        link = c.raven.link
+        stamp, axes = link.axes.data[-1]
+        if stamp < self.checkpoint_at:
+            return "Out-of-order feedback during long recall"
+        if stamp > self.checkpoint_at:
+            # Each new observation must be within the existing short-move
+            # envelope. Never advance from elapsed time or commanded position.
+            pose = (*axes, link.zoom_raw)
+            if abs(pose[2] - self.base[2]) > 3:
+                return "Roll changed during long recall"
+            if not reachable(self.checkpoint, pose):
+                return "Position jumped between recall readings"
+            if any(abs(self.target[i] - pose[i]) > abs(self.target[i] - self.checkpoint[i]) + 6
+                   for i in (0, 1)):
+                return "Position moved away from the requested preset"
+            self.checkpoint, self.checkpoint_at = pose, stamp
+        return None
 
     def pulse_axis(self, c, pose, direction):
         # At level 56 the two observed durations moved 4–7 and 8–14
@@ -225,7 +268,7 @@ class SmoothRecall(LiveRecall):
         self.curve = Curve(duration, edge)
         phase = Phase(0, self.curve)
         self.move = Transition(self.delta, phase, phase, duration, self.peak, desired, minimum.duration)
-        self.sweep = Sweep(self.move, self.gain, self.lag) if pan or tilt else None
+        self.sweep = Sweep(self.move, self.gain, self.lag, windows=self.windows) if pan or tilt else None
         self.goal = "waiting for fresh readings"
         self.last_sample = None
         self.pulse_at = None
@@ -291,6 +334,15 @@ class SmoothRecall(LiveRecall):
             self.last_sample = stamp
             report = Feedback(stamp - self.sent, tuple(axes[i] - self.base[i] for i in (0, 1)))
         command = self.sweep.step(now - self.sent, report)
+        if self.windows > 1:
+            # Bound the planned lead over the latest measured checkpoint, too.
+            # A stopped or missing sensor must never credit the next interval.
+            fraction = self.curve.fraction(now - self.sent + STICK_TICK)
+            next_point = tuple(self.base[i] + round(self.delta[i] * fraction)
+                               for i in (0, 1)) + (self.base[2], self.base[3])
+            if not reachable(self.checkpoint, next_point):
+                c.disarm("Position feedback fell behind the recall path")
+                return
         if self.sweep.fault:
             c.disarm(self.sweep.fault)
             return

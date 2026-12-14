@@ -1,3 +1,4 @@
+import { record } from './Journal.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { X, RefreshCw, ScanLine, ChevronRight } from 'lucide-react'
 import type { Status } from '../core/status.ts'
@@ -51,6 +52,8 @@ function display(row: Row, n: number) {
   return +v.toFixed(row.step === 1 ? 0 : row.step === 0.1 ? 1 : 3) + (row.unit ?? '')
 }
 type Props = {
+  history: Map<string, { before: number; after: number }>
+  preview: HTMLElement
   s: Status
   stamp: string
   ready: boolean
@@ -59,11 +62,34 @@ type Props = {
   close: () => void
   balance?: () => void
 }
-export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balance }: Props) {
+export function ImagePanel({
+  history,
+  preview,
+  s,
+  stamp,
+  ready,
+  inspect,
+  thunderbolt,
+  close,
+  balance,
+}: Props) {
   const canRead = ready || inspect
   const [tab, select] = useState<(typeof tabs)[number]>('Exposure')
   const [group, pick] = useState<keyof typeof grade>('lift')
   const [request, setRequest] = useState('')
+  const [confirmReset, confirm] = useState(false)
+  const [resetting, reset] = useState<Row[]>([])
+  const pending = useRef<{ row: Row; old: number; value: number } | null>(null)
+  function keyOf(row: Row) {
+    return row.key + '.' + (row.index ?? 0)
+  }
+  function resetValue(row: Row) {
+    const before = history.get(keyOf(row))
+    const n = sample?.[row.key]?.[row.index ?? 0]
+    if (!before || n == null || Math.abs(n - before.after) > 0.00051 || Math.abs(before.before - n) < 0.00001)
+      return
+    return before.before
+  }
   const [write, setWrite] = useState('')
   const [note, say] = useState('')
   const [active, edit] = useState<Row>()
@@ -77,6 +103,7 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
   current.current = stamp
   const raw = s.sony_control?.image_sample
   const sample = canRead && raw && request && raw[0] === request ? raw[1] : null
+  const changed = color.filter((row) => resetValue(row) != null)
   const prev = active ? sample?.[active.key]?.[active.index ?? 0] : undefined
   const value = active
     ? active.step === 1
@@ -116,6 +143,7 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
       .then((r) => {
         if (r.error) {
           setRequest('')
+          record('Image read', r.error, true)
           say(r.error)
         }
       })
@@ -130,6 +158,9 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
       clear()
       setRequest('')
       setWrite('')
+      reset([])
+      confirm(false)
+      pending.current = null
       say('Arm controls, select 5 and release the joystick.')
     }
   }, [canRead, ready])
@@ -146,6 +177,15 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
     if (!write) return
     const timer = window.setTimeout(
       () => {
+        const op = pending.current
+        pending.current = null
+        if (result === 'accepted' && op && color.includes(op.row)) {
+          const key = keyOf(op.row)
+          const last = history.get(key)
+          const before = last && Math.abs(op.old - last.after) <= 0.00051 ? last.before : op.old
+          if (before === op.value) history.delete(key)
+          else history.set(key, { before, after: op.value })
+        } else reset([])
         setWrite('')
         if (result)
           load(
@@ -168,10 +208,12 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
     return () => window.clearTimeout(timer)
   }, [request, !!sample, write])
   function apply(row: Row, n: number) {
-    if (!ready || !sample || !sample[row.key] || write) return
+    if (!ready || !sample || !sample[row.key] || write || document.hidden || !document.hasFocus()) return
     const id = crypto.randomUUID()
     const component = row.index ?? 0
     const previous = sample[row.key][component] ?? 0
+    pending.current = { row, old: previous, value: n }
+    confirm(false)
     setWrite(id)
     clear()
     say('Requesting ' + row.label + '…')
@@ -192,22 +234,47 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
       })
       .then((r) => {
         if (r.error) {
+          reset([])
+          pending.current = null
           setWrite('')
+          record('Image write', r.error, true)
           say(r.error)
         }
       })
       .catch(() => {
+        reset([])
+        pending.current = null
         setWrite('')
         say('No HDMI 6 confirmation.')
       })
   }
+  // Consume one verified setting per SDK reading. Never resume a reset
+  // across a failed request, stale value or focus loss.
+  useEffect(() => {
+    if (!resetting.length) return
+    const cancel = () => {
+      reset([])
+      say('Reset stopped. Check current settings.')
+    }
+    window.addEventListener('blur', cancel)
+    if (!write && sample && request) {
+      const [next, ...rest] = resetting
+      const v = resetValue(next)
+      if (v === undefined || !ready || !document.hasFocus() || document.hidden) cancel()
+      else {
+        reset(rest)
+        apply(next, v)
+      }
+    } else if (!request && !write) cancel()
+    return () => window.removeEventListener('blur', cancel)
+  }, [resetting, request, write, !!sample, ready])
   const iris = sample?.iris?.[0]
   useEffect(() => {
     if (!metering || iris == null || !thunderbolt || !ready) return
     let last = ''
     const readings: number[][] = []
     const timer = window.setInterval(() => {
-      const img = root.current?.parentElement?.querySelector<HTMLImageElement>('img[data-ready="true"]')
+      const img = preview.querySelector<HTMLImageElement>('img[data-ready="true"]')
       if (!img?.complete || !img.naturalWidth || img.currentSrc === last) return
       last = img.currentSrc
       try {
@@ -266,7 +333,7 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
         <small>HDMI 6</small>
         <button
           aria-label="Refresh image settings"
-          disabled={!canRead || !!write}
+          disabled={!canRead || !!write || !!resetting.length}
           onClick={() => load(ready ? '' : 'Read only · Arm controls to edit.')}
         >
           <RefreshCw />
@@ -280,8 +347,10 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
           <button
             key={t}
             aria-pressed={t === tab}
+            disabled={!!resetting.length}
             onClick={() => {
               select(t)
+              confirm(false)
               clear()
             }}
           >
@@ -315,6 +384,36 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
               <button className="meter-shot" onClick={balance}>
                 White balance tools <ChevronRight />
               </button>
+            )}
+            {tab === 'Color' && (
+              <div className="color-undo">
+                {confirmReset ? (
+                  <>
+                    <span>
+                      Restore {changed.length} settings to their values before edits in this session?
+                    </span>
+                    <button onClick={() => confirm(false)}>Cancel</button>
+                    <button
+                      className="primary"
+                      disabled={!ready || !changed.length}
+                      onClick={() => {
+                        confirm(false)
+                        clear()
+                        reset(changed)
+                      }}
+                    >
+                      Confirm reset
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span>Undo this session’s color edits</span>
+                    <button disabled={!ready || !changed.length} onClick={() => confirm(true)}>
+                      Reset all
+                    </button>
+                  </>
+                )}
+              </div>
             )}
             {tab === 'Exposure' && (
               <>
@@ -369,38 +468,78 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
             {rows.map((row) => {
               const n = sample[row.key]?.[row.index ?? 0]
               if (n == null) return null
+              const expanded = tab === 'Exposure'
               const selected = active?.key === row.key && active.index === row.index
+              const orig = String(+(n * (row.scale ?? 1)).toFixed(row.step === 1 ? 0 : 3))
+              const input = selected ? draft : orig
+              const update = (v: string) => {
+                edit(row)
+                type(v)
+                proposal(undefined)
+                meter(false)
+                confirm(false)
+              }
+              const resetTo = tab === 'Color' ? resetValue(row) : undefined
+              const title = (
+                <>
+                  <span>{row.label}</span>
+                  <b>{row.key === 'duration' ? '1/' + Math.round(1e6 / n) + ' s' : display(row, n)}</b>
+                </>
+              )
               return (
-                <div className="image-row" key={row.key + row.label}>
-                  <button
-                    disabled={!ready}
-                    aria-expanded={selected}
-                    onClick={() => {
-                      clear()
-                      say('')
-                      if (!selected) {
-                        edit(row)
-                        type(String(+(n * (row.scale ?? 1)).toFixed(row.step === 1 ? 0 : 3)))
-                      }
-                    }}
-                  >
-                    <span>{row.label}</span>
-                    <b>{row.key === 'duration' ? '1/' + Math.round(1e6 / n) + ' s' : display(row, n)}</b>
-                    <ChevronRight />
-                  </button>
-                  {selected && (
-                    <div className="image-edit">
+                <div
+                  className={'image-row' + (expanded ? ' exposure-control' : '')}
+                  key={row.key + row.label}
+                >
+                  <div className="adjust-title">
+                    {expanded ? (
+                      <div>{title}</div>
+                    ) : (
+                      <button
+                        disabled={!ready}
+                        aria-expanded={selected}
+                        onClick={() => {
+                          clear()
+                          say('')
+                          if (!selected) update(orig)
+                        }}
+                      >
+                        {title}
+                        <ChevronRight />
+                      </button>
+                    )}
+                    {tab === 'Color' && (
+                      <button
+                        className="reset-color"
+                        aria-label={'Reset ' + row.label}
+                        title={
+                          resetTo == null
+                            ? 'No applied edit in this session'
+                            : 'Restore ' + display(row, resetTo)
+                        }
+                        disabled={!ready || (resetTo == null && (!selected || draft === orig))}
+                        onClick={() => {
+                          clear()
+                          if (resetTo != null) apply(row, resetTo)
+                        }}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                  {(selected || expanded) && (
+                    <fieldset disabled={!ready} className="image-edit">
                       {row.key === 'duration' && (
                         <div className="image-tabs">
                           {[50, 60, 100, 120].map((h) => (
-                            <button key={h} onClick={() => type(String(Math.round(1e6 / h)))}>
+                            <button key={h} onClick={() => update(String(Math.round(1e6 / h)))}>
                               1/{h}
                             </button>
                           ))}
                         </div>
                       )}
                       {row.choices ? (
-                        <select aria-label={row.label} value={draft} onChange={(e) => type(e.target.value)}>
+                        <select aria-label={row.label} value={input} onChange={(e) => update(e.target.value)}>
                           {row.choices.map((opt, i) => (
                             <option key={i} value={i}>
                               {opt}
@@ -415,27 +554,31 @@ export function ImagePanel({ s, stamp, ready, inspect, thunderbolt, close, balan
                             min={row.min}
                             max={row.max}
                             step={row.step}
-                            value={draft}
-                            onChange={(e) => type(e.target.value)}
+                            value={input}
+                            onChange={(e) => update(e.target.value)}
                           />
                           <label>
                             <input
                               aria-label={row.label + ' value'}
                               type="number"
-                              value={draft}
+                              value={input}
                               min={row.min}
                               max={row.max}
                               step={row.step}
-                              onChange={(e) => type(e.target.value)}
+                              onChange={(e) => update(e.target.value)}
                             />
                             {row.unit}
                           </label>
                         </>
                       )}
-                      <button className="primary" disabled={!valid} onClick={() => apply(row, value)}>
+                      <button
+                        className="primary"
+                        disabled={!selected || !valid}
+                        onClick={() => apply(row, value)}
+                      >
                         Apply
                       </button>
-                    </div>
+                    </fieldset>
                   )}
                 </div>
               )

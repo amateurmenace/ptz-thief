@@ -1,5 +1,7 @@
 import { ImagePanel } from './ImagePanel.tsx'
-import { Aperture } from 'lucide-react'
+import { FocusAssist } from './FocusAssist.tsx'
+import { createPortal } from 'react-dom'
+import { Aperture, ScanLine } from 'lucide-react'
 import { scenePatch } from './Scene.ts'
 import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react'
 import { FocusWheel } from './FocusWheel.tsx'
@@ -63,9 +65,15 @@ export function PreviewDrive({
   live: boolean
   enabled: boolean
 }) {
-  const [panel, drawer] = useState(false)
+  const [panel, drawer] = useState<HTMLElement | null>(null)
+  const history = useRef(new Map<string, { before: number; after: number }>())
+  const [assist, peaking] = useState(false)
+  const [trained, learned] = useState(() => localStorage.getItem('preview-dragged') === '1')
+  const anchor = useRef<HTMLSpanElement>(null)
+  const source = anchor.current?.parentElement
+  const closePanel = () => drawer(null)
   useEffect(() => {
-    if (!enabled) drawer(false)
+    if (!enabled) drawer(null)
   }, [enabled])
   const [open, show] = useState(false)
   const [confirm, whiteCard] = useState(false)
@@ -96,11 +104,6 @@ export function PreviewDrive({
   const [wbMode, mode] = useState<Mode>('spot')
   const [point, positionBox] = useState([0.5, 0.5])
   const [kelvin, setK] = useState('4300')
-  const [method, select] = useState(() => {
-    const name = localStorage.getItem('focus-mode')
-    return name === 'slider' || name === 'steps' ? name : 'wheel'
-  })
-  const [increment, setIncrement] = useState(1)
   function resetReading() {
     meterId('')
     color(undefined)
@@ -351,6 +354,10 @@ export function PreviewDrive({
     const old = g.x
     g.x = Math.abs(x) < 0.06 ? 0 : clamp(x)
     g.y = Math.abs(y) < 0.06 ? 0 : clamp(y)
+    if (!trained && g.pointer >= 0 && g.channel === 'pan_tilt' && (g.x || g.y)) {
+      learned(true)
+      localStorage.setItem('preview-dragged', '1')
+    }
     draw({ ...g })
     if (g.channel === 'zoom' && old * g.x < 0) {
       finish()
@@ -428,9 +435,9 @@ export function PreviewDrive({
       say('Camera request unconfirmed')
     }
   }
-  function slider(channel: 'zoom' | 'focus', left: string, right: string) {
+  function slider(channel: 'zoom', left: string, right: string) {
     const value = dial?.channel === channel ? dial.x : 0
-    const label = channel === 'zoom' ? 'Zoom' : 'Focus'
+    const label = 'Zoom'
     return (
       <div className="ptz-axis">
         <div>
@@ -454,56 +461,70 @@ export function PreviewDrive({
   }
   return (
     <>
-      {panel ? (
-        <ImagePanel
-          s={s}
-          stamp={stamp}
-          ready={ready}
-          inspect={enabled && live && !s.armed && !s.route_fault}
-          thunderbolt={!!thunderbolt}
-          close={() => drawer(false)}
-          balance={
-            wb
-              ? () => {
-                  drawer(false)
-                  show(true)
-                  resetReading()
-                  mode(native ? 'native' : card ? 'spot' : 'manual')
-                  whiteCard(true)
-                }
-              : undefined
-          }
+      <span hidden ref={anchor} />
+      {assist && live && enabled && (
+        <FocusAssist
+          fail={() => {
+            peaking(false)
+            say('Focus assist unavailable')
+          }}
         />
-      ) : (
-        <>
-          {!confirm && (
-            <button
-              className="drive-toggle image-toggle"
-              onClick={() => {
-                finish()
-                show(false)
-                whiteCard(false)
-                drawer(true)
-              }}
-            >
-              <Aperture />
-              Image
-            </button>
-          )}
+      )}
+      {panel &&
+        source &&
+        createPortal(
+          <ImagePanel
+            history={history.current}
+            preview={source}
+            s={s}
+            stamp={stamp}
+            ready={ready}
+            inspect={enabled && live && !s.armed && !s.route_fault}
+            thunderbolt={!!thunderbolt}
+            close={closePanel}
+            balance={
+              wb
+                ? () => {
+                    closePanel()
+                    show(true)
+                    resetReading()
+                    mode(native ? 'native' : card ? 'spot' : 'manual')
+                    whiteCard(true)
+                  }
+                : undefined
+            }
+          />,
+          panel,
+        )}
+      <>
+        {!confirm && (
           <button
-            className="drive-toggle"
-            aria-pressed={open}
+            className="drive-toggle image-toggle"
+            aria-pressed={!!panel}
             onClick={() => {
               finish()
-              show(!open)
-              say('')
+              if (panel) closePanel()
+              else
+                drawer(anchor.current?.closest('.studio')?.querySelector<HTMLElement>('.image-slot') ?? null)
             }}
           >
-            {open ? <X /> : <Crosshair />}
-            {open ? 'Hide controls' : 'On-screen controls'}
+            <Aperture />
+            Image
           </button>
-        </>
-      )}
+        )}
+        <button
+          className="drive-toggle"
+          aria-pressed={open}
+          onClick={() => {
+            finish()
+            show(!open)
+            say('')
+          }}
+        >
+          {open ? <X /> : <Crosshair />}
+          {open ? 'Hide controls' : 'On-screen controls'}
+        </button>
+      </>
       {open && (
         <div ref={box} className="drive-glass">
           {confirm && wbMode === 'spot' && (
@@ -625,76 +646,30 @@ export function PreviewDrive({
                 <span role="status" className="drive-guide">
                   {!ready
                     ? unavailable
-                    : note || (
+                    : note ||
+                      (!trained && (
                         <>
                           <strong>Click &amp; drag the picture</strong> to pan and tilt · Release to stop
                         </>
-                      )}
+                      ))}
                 </span>
                 {slider('zoom', 'W', 'T')}
-                {method === 'wheel' ? (
-                  <FocusWheel
-                    enabled={ready && s.channels.focus.available}
-                    busy={() => !!ref.current}
-                    report={say}
-                    stamp={stamp}
-                  />
-                ) : method === 'slider' ? (
-                  slider('focus', 'Near', 'Far')
-                ) : (
-                  <div className="focus-steps">
-                    <select
-                      aria-label="Focus step size"
-                      value={increment}
-                      onChange={(e) => setIncrement(Number(e.target.value))}
-                    >
-                      <option value={1}>Fine</option>
-                      <option value={4}>Medium</option>
-                      <option value={16}>Coarse</option>
-                    </select>
-                    <div>
-                      {[-1, 1].map((dir) => (
-                        <button
-                          key={dir}
-                          disabled={!ready || !s.channels.focus.available}
-                          onClick={() => {
-                            if (!ready || ref.current) return
-                            void window.ptz
-                              .previewDrive({
-                                channel: 'focus_step',
-                                x: (dir * increment) / 32,
-                                y: 0,
-                                phase: 'start',
-                                at: Date.now(),
-                                stamp,
-                                id: crypto.randomUUID(),
-                              })
-                              .then((r) => say(r.error || ''))
-                              .catch(() => say('Check focus on Camera 6'))
-                          }}
-                        >
-                          {dir === -1 ? 'Near' : 'Far'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <select
-                  className="focus-choose"
-                  aria-label="Focus method"
-                  title="Choose how to pull focus"
-                  value={method}
-                  onChange={(e) => {
-                    finish()
-                    say('')
-                    select(e.target.value)
-                    localStorage.setItem('focus-mode', e.target.value)
-                  }}
+                <FocusWheel
+                  enabled={ready && s.channels.focus.available}
+                  busy={() => !!ref.current}
+                  report={say}
+                  stamp={stamp}
+                />
+                <button
+                  aria-label="Focus assist"
+                  title="Highlight fine detail in red on this preview"
+                  aria-pressed={assist}
+                  className="peaking-switch"
+                  disabled={!live}
+                  onClick={() => peaking(!assist)}
                 >
-                  <option value="wheel">Wheel</option>
-                  <option value="slider">Slider</option>
-                  <option value="steps">Steps</option>
-                </select>
+                  <ScanLine /> Assist
+                </button>
                 <button
                   disabled={!ready || !af}
                   aria-label="One-push autofocus"
@@ -716,6 +691,7 @@ export function PreviewDrive({
                   }
                   onClick={() => {
                     finish()
+                    closePanel()
                     resetReading()
                     mode(native ? 'native' : card ? 'spot' : 'manual')
                     whiteCard(true)

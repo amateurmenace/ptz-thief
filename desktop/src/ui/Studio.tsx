@@ -1,3 +1,4 @@
+import { record } from './Journal.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
   Camera,
@@ -14,7 +15,6 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import type { Frame } from './feed.ts'
-import { BridgeHealth } from './Workspace.tsx'
 import { Commands, Meters } from './Telemetry.tsx'
 import { Webcam, WebcamStill } from './Preview.tsx'
 import { report, sample, type Sample, type Status } from '../core/status.ts'
@@ -997,6 +997,9 @@ export function Studio({
   const [live, signal] = useState(false),
     [ending, end] = useState(false)
   const s = frame?.sample && 'status' in frame.sample ? frame.sample.status : undefined
+  useEffect(() => {
+    if (error) record('Control', error, true)
+  }, [error])
   const owned = frame?.owned ?? false
   const stamp = frame?.stamp || ''
   useEffect(() => {
@@ -1290,7 +1293,6 @@ export function Studio({
           {!s.armed && s.reason && !['Startup', 'Disarmed', 'Operator stop'].includes(s.reason) && (
             <div className="off-reason">Controls off · {s.reason}</div>
           )}
-          <BridgeHealth status={s} picture={webcam ? webLive : live} open={diagnose} />
           <div className="studio-grid">
             <div className="studio-left">
               <div className="viewer panel">
@@ -1433,8 +1435,9 @@ export function Studio({
               </section>
             </div>
             <aside className="studio-side">
+              <div className="image-slot" />
               <Commands s={s} history={history} />
-              <Connections s={s} picture={webcam ? webLive : live} webcam={webcam} />
+              <Connections diagnose={diagnose} s={s} picture={webcam ? webLive : live} webcam={webcam} />
               <Meters s={s} lens={lens} />
               <Feedback s={s} />
             </aside>
@@ -1495,7 +1498,17 @@ export function Studio({
   )
 }
 
-function Connections({ s, picture, webcam }: { s: Status; picture: boolean; webcam: boolean }) {
+function Connections({
+  s,
+  picture,
+  webcam,
+  diagnose,
+}: {
+  diagnose: () => void
+  s: Status
+  picture: boolean
+  webcam: boolean
+}) {
   const a = s.sony.activity,
     age = s.sony_last_seen_s
   const controller = !!a && age != null && age <= 2 && !a.await_poll
@@ -1545,6 +1558,9 @@ function Connections({ s, picture, webcam }: { s: Status; picture: boolean; webc
     <section className="panel connections">
       <div className="studio-line">
         <h2>Connections</h2>
+        <button className="bridge-settings" onClick={diagnose}>
+          <SlidersHorizontal /> Bridge settings
+        </button>
         <span className="code">
           {rows.filter(([, ok]) => ok).length} / {rows.length}
         </span>

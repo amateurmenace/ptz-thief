@@ -13,9 +13,15 @@ npm run package:win
 npm run stage
 ```
 
+For a longer offline check on macOS after preparing the runtime, run the isolated worker with simulated observations. This adds 30 recall trials with varied response gain and sample timing.
+
+```sh
+.tmp/runtime-darwin/ptz-worker -I -B -S -X utf8 test/worker.py --long-recalls
+```
+
 On Windows x64 use the same first four commands, then run `npm run package:win`, `npm run smoke` and `npm run stage -- windows`. GitHub Actions can check both platforms. The optional compatibility and source refresh scripts require an adjacent engineering checkout. They are unnecessary for a clean desktop build.
 
-Review the allowlisted source in release/local-source-v0.9.0 and the checksummed installers under release/v0.9.0. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
+Review the allowlisted source in release/local-source-v0.9.1 and the checksummed installers under release/v0.9.1. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
 
 These preview builds use a Mac ad hoc seal and unsigned Windows Setup. Before a production release, test on clean hosts and off-air hardware. Sign nested Mac executables and bundles, notarize and staple the disk image. Sign Windows executables and the final installer with a trusted publisher certificate. Regenerate checksums after signing and verify the downloaded files.
 
@@ -36,3 +42,11 @@ For attended verification, quit PTZ Thief and other bridge sessions. With a save
 ```sh
 open -n -W --stdout /dev/stdout --stderr /dev/stderr '/Applications/PTZ Thief.app' --args --verify-rig
 ```
+
+## Production acceptance
+
+- Verify the same mounted lens, zero reference, off-air feed and physical stop. Alternate short and long recalls from both Sony and the app, including the 3 ↔ 2 path. Compare settled pictures to saved Thunderbolt snapshots. Log target error, travel and settling time, overshoot and visible stalls for each run.
+- Exercise manual takeover, camera selection changes, a missed release and interrupted telemetry. Measure receiver-side expiry under supervision. Verify reconnect never restarts a move. Run a full real shift with idle periods, repeated moves, thumbnail saves and preview enabled. Monitor CPU, memory and dropped frames.
+- Verify red focus peaking stays local. Check color undo, concurrent external edits, failed writes and interrupted batch resets on HDMI 6. Review exported logs for sensitive data.
+- Run fresh-install and upgrade tests on supported Mac and Windows hardware. Verify permissions, ATEM capabilities, settings migration and rollback with user presets intact. Sign and notarize Mac builds and sign Windows installers before public distribution.
+- Confirm license terms for the project and each redistributable. Validate any wired adapter separately before advertising support. Record real hardware and software versions with test results.

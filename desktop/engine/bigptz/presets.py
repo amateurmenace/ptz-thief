@@ -81,6 +81,8 @@ class Presets:
         self.transitions = TransitionTimes(path.with_name("preset-transitions.json"), camera)
         self.speeds = {}
         self.message = self.guide_number = None
+        self.last_recall = None
+        self.requests = 0
         self.shots = {}
         self.error = None
         if path.exists():
@@ -184,7 +186,14 @@ class Presets:
                     from .live_recall import LiveRecall, SmoothRecall
 
                     run = SmoothRecall if getattr(c, "smooth_recall", False) else LiveRecall
-                    c.run = run(c, number)
+                    self.requests += 1
+                    self.last_recall = {"id": self.requests, "number": number}
+                    try:
+                        c.run = run(c, number)
+                    except Unavailable as exc:
+                        self.last_recall["error"] = str(exc)[:384]
+                        c.raven.link.log("direct_refused", **self.last_recall)
+                        raise
                     self.guide_number = None
                     self.message = c.reason = f"Recalling preset {number}"
                     return
@@ -267,6 +276,7 @@ class Presets:
                 and c.run.state == "waiting"
             ),
             "last_event": self.message,
+            "last_recall": self.last_recall,
             "saved": sorted(int(n) for n in self.shots),
             "speed_codes": self.speeds,
             **self.timing_status(c),

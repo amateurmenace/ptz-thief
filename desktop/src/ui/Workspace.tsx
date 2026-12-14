@@ -1,3 +1,4 @@
+import { Journal } from './Journal.tsx'
 import { useState } from 'react'
 import {
   Activity,
@@ -8,7 +9,6 @@ import {
   ScrollText,
   Timer,
   Waypoints,
-  SlidersHorizontal,
   Network,
   ArrowRight,
 } from 'lucide-react'
@@ -27,47 +27,6 @@ function duration(value?: number) {
   return [Math.floor(n / 3600), Math.floor(n / 60) % 60, n % 60]
     .map((x) => String(x).padStart(2, '0'))
     .join(':')
-}
-export function BridgeHealth({
-  status: s,
-  picture,
-  open,
-}: {
-  status: Status
-  picture: boolean
-  open: () => void
-}) {
-  const connected = !!s.raveneye_client_connected && !!s.session?.established && !s.route_fault
-  const seen = s.sony_last_seen_s
-  const focus = s.atem_baseline_verified && s.channels.focus.available
-  const sony = seen != null && seen <= 2 && s.sony.activity?.relay_connected !== false
-  const ok = connected && focus && sony && picture && !s.ronin_running
-  return (
-    <button className="health-band" onClick={open} aria-label="Bridge health and settings">
-      <b>
-        <Activity /> {s.mode === 'simulation' ? 'Simulation' : ok ? 'Bridge live' : 'Check bridge'}{' '}
-        {s.bridge_uptime_s != null && <small>{duration(s.bridge_uptime_s)}</small>}
-      </b>
-      <span>
-        <Dot on={sony} /> Sony <small>{time(seen)}</small>
-      </span>
-      <span>
-        <Dot on={connected} /> RavenEye{' '}
-        <small>
-          {connected && s.session?.heartbeat_ms != null ? Math.round(s.session.heartbeat_ms) + ' ms' : '—'}
-        </small>
-      </span>
-      <span>
-        <Dot on={focus} /> ATEM {s.atem_input ?? '—'}
-      </span>
-      <span>
-        <Dot on={picture} /> Picture
-      </span>
-      <b>
-        <SlidersHorizontal /> Bridge settings <ArrowUpRight />
-      </b>
-    </button>
-  )
 }
 export function LiveDetails({ s, ms }: { s: Status; ms: number | null }) {
   const a = s.sony.activity,
@@ -147,6 +106,7 @@ export function DeskDetails({ state, rigs, back }: { state: DeskState; rigs: Rig
           Open Multi-rig <ArrowRight />
         </button>
       </div>
+      <Journal />
       <div className="routes">
         {state.rigs.map((r, i) => (
           <section key={r.rig} className="panel form-section">
@@ -255,13 +215,28 @@ export function About({ version }: { version: string }) {
         <img src="ptz-thief.svg" alt="PTZ Thief" />
         <span>Version {version}</span>
       </div>
-      <h1>About PTZ Thief</h1>
+      <div className="about-label">The idea behind PTZ Thief</div>
+      <h1>
+        A PTZ camera with a cinema-level sensor like the Sony FR7 costs $15k. Solutions to break into this
+        fort from Middle Things add up to $1k of additional fees and hardware.{' '}
+        <span>
+          Now you can steal the ability to produce gorgeous images while utilizing the power of
+          single-operator PTZ remote control with your existing equipment, or a used RS3, a used Raveneye for
+          WiFi control or $25 ethernet to CAN adapter, and this open source software at no cost.
+        </span>
+      </h1>
       <p className="byline">
-        Designed and developed by <Credit id="author" /> with AI assistance in 2026 at <Credit id="big" />.
+        <strong>
+          Designed and developed by <Credit id="author" /> with AI in 2026 at <Credit id="big" />.
+        </strong>
       </p>
       <div className="credit">
         <Credit id="community" />
       </div>
+      <p className="release-note">
+        This preview uses an RS 3 Pro with RavenEye. Ethernet-to-CAN support is planned. Prices are estimates.
+        The source is available for review and an open-source license is pending.
+      </p>
       <div className="chapters">
         <section>
           <h2>Why we built it</h2>

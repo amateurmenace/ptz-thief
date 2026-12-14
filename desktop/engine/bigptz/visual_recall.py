@@ -323,6 +323,7 @@ class PositionRun(ShortAxes):
     """Bounded position legs shared by numeric recall and picture verification."""
 
     axis_span = 12
+    step_limit = MAX_LEG_STEPS
     zoom_class = Segment
 
     def window(self, link, pose):
@@ -385,7 +386,7 @@ class PositionRun(ShortAxes):
         sign = 1 if delta[axis] > 0 else -1
         predicted = [abs(delta[axis] - v[axis]) for v in self.responses[axis, sign]]
         if (
-            self.leg >= MAX_LEG_STEPS
+            self.leg >= self.step_limit
             or sign * (self.target[axis] - self.start_pose[axis]) <= 0
             or max(predicted) > abs(delta[axis])
         ):

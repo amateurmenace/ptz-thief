@@ -750,7 +750,7 @@ blocked(wire.poll, "socket interrupted")
 from bigptz.recall_tracking import History
 from bigptz.raveneye import SONY_AXIS_MAX
 import math
-def coordinated(number, seconds=None, interrupt=None, scale=1.0, report_phase=70):
+def coordinated(number, seconds=None, interrupt=None, scale=1.0, report_phase=70, long=False, via_page=False):
     global s, c, peer, sony, focus, index, seq, raw, angles, pulse
     with tempfile.TemporaryDirectory() as folder:
         peer,sony=FakePeer(),FakeSony()
@@ -761,6 +761,7 @@ def coordinated(number, seconds=None, interrupt=None, scale=1.0, report_phase=70
         seq=index=0
         pulse=None
         a,b=(93,22,0,430),(5,-1,0,2959)
+        if long: a=(216,66,0,1345)
         src,dst=(a,b) if number==2 else (b,a)
         raw=dst[3]
         angles=list(dst[:3])
@@ -779,11 +780,13 @@ def coordinated(number, seconds=None, interrupt=None, scale=1.0, report_phase=70
             advance(170)
             h=History()
             before=time.monotonic()
-            if number==2:
+            if number==2 and not via_page:
                 packet('8101043f0201ff')
             else:
-                s.dispatch('/presets/1/recall',{})
+                s.dispatch(f'/presets/{number}/recall',{})
             assert c.testing, (c.reason,c.presets.message)
+            assert c.run.windows==(3 if long else 1)
+            expected=c.run.curve.duration if long else (seconds or 4.92)
             overlap=0
             targets=[]
             for i in range(3500):
@@ -820,7 +823,7 @@ def coordinated(number, seconds=None, interrupt=None, scale=1.0, report_phase=70
             assert c.run.passed and c.armed,(c.reason, c.run.state, c.run.after, h.at(now),raw)
             moving=c.run.ended-c.run.sent
             assert overlap>200 and targets and c.run.segments==1
-            assert abs(moving-(seconds or 4.92))<.2,(moving,seconds)
+            assert abs(moving-expected)<.2,(moving,seconds)
             assert max((b-a) for a,b in zip(targets[5:-6],targets[6:-5]))<.11
             print("GLIDE",number,round(moving,2),"motion",round(now-before,2),"verified",overlap,"overlap ticks",c.run.after)
         finally:
@@ -828,6 +831,19 @@ def coordinated(number, seconds=None, interrupt=None, scale=1.0, report_phase=70
 
 for number in (1,2): coordinated(number)
 coordinated(2,7.5)
+from bigptz.live_recall import recall_windows
+for via_page in (True,False): coordinated(2,long=True,via_page=via_page)
+coordinated(3,long=True)
+if '--long-recalls' in sys.argv:
+    for direction in (2, 3):
+        for gain in (.95, 1., 1.05):
+            for phase in (10, 30, 50, 70, 90):
+                coordinated(direction, long=True, scale=gain, report_phase=phase, via_page=phase in (10, 50))
+    print("PASS · 30 longer recalls across feedback timing and motor response variations")
+for fault in ('drift','tally','stop','page'): coordinated(2,long=True,interrupt=fault)
+for target,reason in [((5,0,5,1100),'Roll'),((32752,0,0,1100),'boundary'),((400,0,0,1100),'four')]:
+    blocked(lambda:recall_windows((0,0,0,1200),target),reason)
+print('PASS · long preset 3 ↔ 2, app and Sony, rejection of roll, wrap, unsafe span and interruption')
 for fault in ('stop','tally','reverse','page','drift'): coordinated(2,interrupt=fault)
 
 with tempfile.TemporaryDirectory() as folder:

@@ -287,6 +287,8 @@ if (target === 'all') {
     'src/ui/Lens.tsx',
     'src/ui/Telemetry.tsx',
     'src/ui/FocusWheel.tsx',
+    'src/ui/FocusAssist.tsx',
+    'src/ui/Journal.tsx',
     'src/ui/ImagePanel.tsx',
     'src/ui/Scene.ts',
     'src/ui/Workspace.tsx',

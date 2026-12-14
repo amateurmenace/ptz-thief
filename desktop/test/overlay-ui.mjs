@@ -54,10 +54,10 @@ try {
       const root=createRoot(document.querySelector('#root'))
       window.draw=(live=true,enabled=true,wb=true,pair=null,image_sample=null,last_atem_command=null)=>{
         const s={last_atem_command,channels:{focus:{available:true}},armed:enabled&&!window.readOnly,sony:{activity:{virtual_tally:true}},sony_control:{image_sample,held:[],one_push_available:true,awb_available:wb,card_available:!wb,card_sample:pair}}
-        root.render(<div className="studio"><div className="view-screen" style={{background:'linear-gradient(125deg,#063c45,#836947)'}}>
+        root.render(<div className="studio" style={{display:"grid",gridTemplateColumns:"1fr 370px",gap:12}}><div className="view-screen" style={{background:'linear-gradient(125deg,#063c45,#836947)'}}>
           <img id="card" data-ready="true" hidden/>
           <PreviewDrive thunderbolt={true} stamp="demo" s={s} live={live} enabled={enabled}/>
-        </div></div>)
+        </div><div className="studio-side"><div className="image-slot"/><div className="commands">Commands</div><div className="connections">Connections</div></div></div>)
       }
       window.draw()
     `,
@@ -79,7 +79,7 @@ try {
     const {app,BrowserWindow}=require('electron')
     app.setPath('userData',__dirname)
     app.whenReady().then(()=>{
-      const win=new BrowserWindow({width:820,height:760,webPreferences:{sandbox:true}})
+      const win=new BrowserWindow({width:1200,height:780,webPreferences:{sandbox:true}})
       win.loadFile(__dirname+'/test.html')
     })`,
   )
@@ -98,7 +98,13 @@ try {
   await p.getByText('Image', { exact: true }).click()
   await p.getByText('Read only · Arm controls to edit.').waitFor()
   await p.getByText('Sensor gain', { exact: true }).waitFor()
-  assert(await p.getByRole('button', { name: /Sensor gain/ }).isDisabled())
+  assert(await p.getByLabel('Sensor gain slider').isDisabled())
+  assert(await p.getByLabel('Shutter slider').isVisible())
+  assert(await p.getByLabel('Iris · open slider').isVisible())
+  assert(!(await p.getByText('Commands', { exact: true }).isVisible()))
+  const screen = await p.locator('.view-screen').boundingBox()
+  const drawer = await p.locator('.image-slot').boundingBox()
+  assert(drawer.x >= screen.x + screen.width - 1)
   assert.deepEqual(
     (await events()).map((e) => e.channel),
     ['image_read'],
@@ -111,6 +117,7 @@ try {
   })
   await p.getByText('On-screen controls').click()
   const pad = p.getByRole('group', { name: 'Drag to pan and tilt' })
+  await p.getByText('Click & drag the picture').waitFor()
   const b = await pad.boundingBox()
   await p.mouse.move(b.x + 150, b.y + b.height * 0.65)
   await p.mouse.down()
@@ -119,6 +126,7 @@ try {
   await p.waitForFunction(() => window.events.some((e) => e.phase === 'hold'))
   await p.screenshot({ path: '.tmp/overlay.png' })
   await p.mouse.up()
+  assert.equal(await p.getByText('Click & drag the picture').count(), 0)
   let list = await events()
   assert(list[0].x > 0 && list[0].y > 0 && list.at(-1).phase === 'end')
   const wheel = p.getByLabel('Focus wheel')
@@ -135,11 +143,17 @@ try {
   await p.waitForTimeout(250)
   await p.mouse.up()
   assert.equal((await events()).length, count)
-  await p.getByLabel('Focus method').selectOption('steps')
-  await p.getByRole('button', { name: 'Far', exact: true }).click()
-  assert.equal((await events()).at(-1).x, 1 / 32)
-  await p.getByLabel('Focus method').selectOption('slider')
-  for (const name of ['Zoom speed', 'Focus speed']) {
+  assert.equal(await p.getByLabel('Focus method').count(), 0)
+  await p.getByLabel('Focus assist').click()
+  await p.waitForFunction(() => {
+    const layer = document.querySelector('.focus-peaking')
+    if (!layer) return false
+    const pixels = layer.getContext('2d').getImageData(0, 0, 320, 180).data
+    return pixels.some((v, i) => i % 4 === 3 && v > 0 && pixels[i - 3] === 255 && pixels[i - 2] === 0)
+  })
+  await p.getByLabel('Focus assist').click()
+  assert.equal(await p.locator('.focus-peaking').count(), 0)
+  for (const name of ['Zoom speed']) {
     const r = await p.getByRole('slider', { name }).boundingBox()
     await p.mouse.move(r.x + r.width * 0.26, r.y + 8)
     await p.mouse.down()
@@ -210,13 +224,30 @@ try {
   assert.equal((await events()).at(-1).component, 1)
   assert.equal((await events()).at(-1).value, 1.25)
   await p.getByText('125%', { exact: true }).waitFor()
+  await byName('Reset Saturation').click()
+  await p.getByText('100%', { exact: true }).first().waitFor()
+  assert.equal(await p.evaluate(() => window.fields.color[1]), 1)
+  for (const [name, value] of [
+    ['Saturation', '130'],
+    ['Hue', '-2'],
+  ]) {
+    await p.getByText(name, { exact: true }).click()
+    await p.getByLabel(name + ' value').fill(value)
+    await byName('Apply').click()
+    await p.getByText(value + '%', { exact: true }).waitFor()
+  }
+  await byName('Reset all').click()
+  await byName('Confirm reset').click()
+  await p.waitForFunction(() => window.fields.color[1] === 1 && window.fields.color[0] === 0.12)
+  await p.getByText('Saturation', { exact: true }).waitFor()
+  assert.equal(await p.evaluate(() => window.fields.db[0]), 18)
   await byName('Grade').click()
   await p.getByText('Luma', { exact: true }).click()
   await p.getByLabel('Luma value').fill('0.004')
   await byName('Apply').click()
   assert.equal((await events()).at(-1).component, 3)
   await byName('Close image settings').click()
-  await byName('On-screen controls').click()
+  await p.getByText('Commands', { exact: true }).waitFor()
   await assert.rejects(
     p.evaluate(() =>
       window.exposure(

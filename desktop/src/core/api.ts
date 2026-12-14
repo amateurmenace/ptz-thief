@@ -11,6 +11,7 @@ export type API = {
   startDesk: (input: DeskStart) => Promise<DeskResult>
   desk: (input: DeskRequest) => Promise<DeskResult>
   display: (view: Display) => Promise<void>
+  saveLog: (text: string) => Promise<boolean>
   saveText: (text: string) => Promise<boolean>
   exportTimes: (times: import('./transitions.ts').Times) => Promise<boolean>
   integrate: () => Promise<string>

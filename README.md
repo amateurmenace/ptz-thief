@@ -8,7 +8,7 @@ A desktop control room for a Sony RM-IP500, DJI RS 3 Pro with RavenEye and a Bla
 
 ## First run
 
-The 0.9.0 source preview adds the [Multi-rig desk](desktop/docs/MULTI-RIG.md), three focus controls and a camera image panel with one-shot Thunderbolt metering. Start with the [Studio guide](desktop/docs/BRIDGE.md). The public download may be an earlier version.
+The 0.9.1 source preview adds the [Multi-rig desk](desktop/docs/MULTI-RIG.md), red focus assist, a side drawer for camera settings and an exportable diagnostics log. Start with the [Studio guide](desktop/docs/BRIDGE.md). The public download may be an earlier version.
 
 Open **Control → Setup check** to see which components the computer has. **Rehearsal** and **Recall lab** work offline. For a commissioned rig, save the routes and measured lens marks, then choose **Connect**. It connects disarmed. There is no separate Python or server installation.
 
