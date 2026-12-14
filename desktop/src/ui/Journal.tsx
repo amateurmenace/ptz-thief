@@ -1,3 +1,4 @@
+import { shift, elapsed, resultText } from '../core/shift.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Download, Pause, Play } from 'lucide-react'
 import type { DeskState } from '../core/multi.ts'
@@ -40,6 +41,8 @@ export function useJournal(feed: Frame, desk: DeskState | null | undefined, erro
     if (error) record('Connect', error, true)
   }, [error])
   useEffect(() => {
+    if (mode === 'Built-in bridge' || mode === 'Joined bridge') shift.observe(feed.status, performance.now())
+    else shift.disconnect()
     const seen = prev.current
     function change(key: string, value?: string | null, issue?: boolean, topic = key) {
       if (seen.get(key) === (value || '')) return
@@ -115,7 +118,7 @@ export function useJournal(feed: Frame, desk: DeskState | null | undefined, erro
             rec.number +
             ' · ' +
             (rec.origin && rec.target ? rec.origin.join('/') + ' → ' + rec.target.join('/') + ' · ' : '') +
-            (rec.error || 'started')
+            resultText(rec)
         : null,
       !!rec?.error,
     )
@@ -159,6 +162,8 @@ export function Journal() {
     const snapshot = lines.slice().reverse()
     const body =
       [
+        ...shift.lines().map(clean),
+        '',
         'UTC time | Level | Source | Event',
         'Preset readings are raw pan/tilt/roll/zoom counts.',
         ...snapshot.map((r) => [r.at, r.issue ? 'WARN' : 'INFO', r.topic, r.detail].join(' | ')),
@@ -174,6 +179,31 @@ export function Journal() {
   const visible = only ? rows.filter((r) => r.issue) : rows
   return (
     <section className="panel live-journal" aria-label="Diagnostics journal">
+      <div className="shift-summary">
+        <strong>Hardware watch</strong>
+        <span>
+          Observed <b>{elapsed(shift.observed)}</b>
+        </span>
+        <span>
+          Armed <b>{elapsed(shift.armed)}</b>
+        </span>
+        <span>
+          Longest run <b>{elapsed(shift.longest)}</b>
+        </span>
+        <span>
+          Gaps <b>{shift.breaks}</b>
+        </span>
+        <span>
+          Reached <b>{shift.reached}</b>
+        </span>
+        <span>
+          Stopped or refused <b>{shift.failed}</b>
+        </span>
+        <small>
+          {clean(shift.lastResult) ||
+            'Single-rig Studio · live RavenEye samples only · includes time across pages until quit'}
+        </small>
+      </div>
       <header>
         <h2>Live log</h2>
         <span role="status">

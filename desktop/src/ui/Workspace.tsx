@@ -222,7 +222,7 @@ export function About({ version }: { version: string }) {
         <span>
           Now you can steal the ability to produce gorgeous images while utilizing the power of
           single-operator PTZ remote control with your existing equipment, or a used RS3, a used Raveneye for
-          WiFi control or $25 ethernet to CAN adapter, and this open source software at no cost.
+          WiFi control or $25 ethernet to CAN adapter, and this source-available software at no cost.
         </span>
       </h1>
       <p className="byline">
@@ -235,7 +235,7 @@ export function About({ version }: { version: string }) {
       </div>
       <p className="release-note">
         This preview uses an RS 3 Pro with RavenEye. Ethernet-to-CAN support is planned. Prices are estimates.
-        The source is available for review and an open-source license is pending.
+        Forks must keep the original credit and stay public. See the PTZ Thief Public Fork License below.
       </p>
       <div className="chapters">
         <section>
@@ -271,7 +271,7 @@ export function About({ version }: { version: string }) {
           </p>
         </section>
       </div>
-      <button onClick={() => window.ptz.notices()}>Third-party notices</button>
+      <button onClick={() => window.ptz.notices()}>License and third-party notices</button>
     </main>
   )
 }

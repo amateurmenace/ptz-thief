@@ -1053,16 +1053,45 @@ else {
   app
     .whenReady()
     .then(async () => {
-      // LaunchServices diagnostic uses this exact app identity. Only the saved
+      // Run checks under the installed app's own identity. Only the saved
       // profile is accepted. No engine, actuators, VISCA socket or camera writes.
-      if (!smoke && !testing && process.platform === 'darwin' && process.argv.includes('--verify-rig')) {
+      if (
+        !smoke &&
+        !testing &&
+        ['darwin', 'win32'].includes(process.platform) &&
+        process.argv.includes('--verify-rig')
+      ) {
         try {
           const lib = await readLibrary(file)
           const plan = planSchema.parse(lib.rigs.find((r) => r.id === lib.selected)?.plan)
           const state = await poll(port, 650)
           if (!('error' in state) || state.error !== 'offline') throw Error('Another bridge is running.')
-          for (const key of routeKeys) console.log(key, await inspect(runtime, key, plan))
-          app.exit(0)
+          const summary = [
+            'PTZ Thief ' + app.getVersion() + ' · ' + process.platform + ' ' + process.arch,
+            new Date().toISOString(),
+            'Disarmed inspection only. Sony and RavenEye are route checks.',
+          ]
+          let passed = true
+          for (const key of routeKeys) {
+            try {
+              const result = await inspect(runtime, key, plan)
+              summary.push(
+                key + ' · ' + (key === 'atem' ? result.split(' · ').slice(2).join(' · ') : 'Route verified'),
+              )
+              console.log(key, result)
+            } catch (err) {
+              passed = false
+              summary.push(key + ' · Check failed. Open Guided setup for details.')
+              console.error(key, err instanceof Error ? err.message : 'Verification failed')
+            }
+          }
+          if (process.platform === 'win32')
+            await writeFile(
+              join(app.getPath('userData'), 'Hardware-check.txt'),
+              summary.join('\r\n') + '\r\n',
+              { mode: 0o600 },
+            )
+          app.exit(passed ? 0 : 1)
         } catch (e) {
           console.error(e instanceof Error ? e.message : 'Profile verification failed')
           app.exit(1)

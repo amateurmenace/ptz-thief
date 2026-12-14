@@ -884,3 +884,42 @@
 .journal-list [data-issue='true'] :is(b, span) {
   color: #ffc184;
 }
+
+.shift-summary {
+  display: flex;
+  gap: 10px 20px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 15px;
+  margin-bottom: 15px;
+}
+.shift-summary strong {
+  font: 600 18px var(--title);
+  margin-right: auto;
+}
+.shift-summary span,
+.shot-evidence {
+  color: var(--muted);
+  font-size: 12px;
+}
+.shift-summary b {
+  color: var(--fg);
+  font: 500 13px var(--mono);
+  margin-left: 5px;
+}
+.shift-summary small {
+  width: 100%;
+}
+.shot-evidence {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  padding: 0 8px;
+}
+.shot-evidence b {
+  color: var(--lime);
+  margin-right: 6px;
+}
+.shot-evidence span {
+  display: block;
+}

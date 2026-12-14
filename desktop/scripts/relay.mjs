@@ -32,7 +32,7 @@ const names = new Set(
     .map((name) => name.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1])
     .filter(Boolean),
 )
-let notices = 'PTZ Thief · Optional Companion relay\n'
+let notices = (await readFile('LICENSE', 'utf8')) + '\nPTZ Thief · Optional Companion relay\n'
 for (const name of [...names].sort()) {
   const base = 'node_modules/' + name
   const pkg = JSON.parse(await readFile(join(base, 'package.json')))
@@ -67,8 +67,7 @@ await writeFile(
   }),
 )
 await writeFile(join(dir, 'companion/THIRD-PARTY.txt'), notices)
-for (const file of ['manifest.json', 'HELP.md'])
-  await copyFile('relay/' + file, join(dir, 'companion', file))
+for (const file of ['manifest.json', 'HELP.md']) await copyFile('relay/' + file, join(dir, 'companion', file))
 // Fixed USTAR metadata keeps local account names, permissions and build times
 // out of the import package. Only these short, known regular files may ship.
 const records = []
@@ -82,8 +81,7 @@ for (const name of [
   const data = await readFile(join(dir, name))
   const header = Buffer.alloc(512)
   header.write('pkg/' + name)
-  const octal = (field, length, value) =>
-    header.write(value.toString(8).padStart(length - 1, '0'), field)
+  const octal = (field, length, value) => header.write(value.toString(8).padStart(length - 1, '0'), field)
   octal(100, 8, 0o644)
   octal(108, 8, 0)
   octal(116, 8, 0)

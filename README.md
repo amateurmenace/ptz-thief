@@ -8,7 +8,7 @@ A desktop control room for a Sony RM-IP500, DJI RS 3 Pro with RavenEye and a Bla
 
 ## First run
 
-The 0.9.1 source preview adds the [Multi-rig desk](desktop/docs/MULTI-RIG.md), red focus assist, a side drawer for camera settings and an exportable diagnostics log. Start with the [Studio guide](desktop/docs/BRIDGE.md). The public download may be an earlier version.
+The 0.9.2 source preview adds the [Multi-rig desk](desktop/docs/MULTI-RIG.md), red focus assist, a side drawer for camera settings and an exportable diagnostics log. Start with the [Studio guide](desktop/docs/BRIDGE.md). The public download may be an earlier version.
 
 Open **Control → Setup check** to see which components the computer has. **Rehearsal** and **Recall lab** work offline. For a commissioned rig, save the routes and measured lens marks, then choose **Connect**. It connects disarmed. There is no separate Python or server installation.
 
@@ -24,3 +24,9 @@ Open **Control → Setup check** to see which components the computer has. **Reh
 **0.6.0 is an unsigned engineering preview.** Keep hardware tests attended and off air. Use the physical controls to verify stopping. Real-device acceptance of these packaged builds is pending. The latest source includes experimental synchronized recall and preview controls. Verify them off air.
 
 See [the engine notes](desktop/docs/ENGINE.md) and [build instructions](desktop/docs/RELEASING.md). Keep camera settings, local logs and snapshots private.
+
+## Credit and license
+
+Designed and developed by [Stephen Walter](https://weirdmachine.org/) with AI in 2026 at [Brookline Interactive Group](https://brooklineinteractive.org/).
+
+The [PTZ Thief Public Fork License](LICENSE) permits use and modification at no charge. Keep the original credit and make all hosted forks and mirrors public. Private local work and personal backups are allowed. Include the corresponding source when distributing builds. PTZ Thief is source-available. Third-party licenses remain in effect.

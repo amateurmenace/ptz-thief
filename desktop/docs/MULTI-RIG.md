@@ -1,6 +1,6 @@
 # PTZ Thief · Multi-rig
 
-Choose **Multi-rig** in PTZ Thief 0.9.1. Keep two to four DJI gimbal sessions connected and grant one Sony RM-IP500 destination control at a time. Every connection starts disarmed. Switching stops all rigs and requires a new arm.
+Choose **Multi-rig** in PTZ Thief 0.9.2. Keep two to four DJI gimbal sessions connected and grant one Sony RM-IP500 destination control at a time. Every connection starts disarmed. Switching stops all rigs and requires a new arm.
 
 **Only synthetic devices have been tested.** Keep the camera equipment off for rehearsal. A software stop cannot guarantee physical braking or undo a zoom target or focus offset already delivered. For future commissioning, keep every rig off air, supervised and within reach of an independent physical stop.
 

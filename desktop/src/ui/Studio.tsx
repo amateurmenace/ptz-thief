@@ -1,3 +1,4 @@
+import { ShotCheck } from './ShotCheck.tsx'
 import { record } from './Journal.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -1370,6 +1371,7 @@ export function Studio({
                   <span>{hint(s, owned)}</span>
                 </div>
               </div>
+              <ShotCheck s={s} live={!webcam && live && visible && !s.route_fault && !!s.pictures?.ready} />
               <section className="shot-bank panel studio-scroll">
                 <ShotBank {...props} {...shotProps} options={false} />
               </section>

@@ -1,0 +1,51 @@
+PTZ Thief Public Fork License 1.0
+
+Copyright 2026 PTZ Thief contributors
+
+Original credit
+PTZ Thief was designed and developed by Stephen Walter (https://weirdmachine.org/)
+with AI in 2026 at Brookline Interactive Group (https://brooklineinteractive.org/).
+
+Permission
+
+Subject to these terms, the copyright holders grant you permission, without
+charge, to use, study, copy, modify, fork, build and distribute PTZ Thief,
+including commercially. These terms apply to PTZ Thief's original code and
+documentation and modifications of that material ("covered work").
+
+Credit
+
+Keep the copyright notice, original credit and this license in every copy or
+substantial portion of the covered work. Show the original credit prominently
+in the repository README and in the application's About page or equivalent
+credits screen. Identify changes and their authors separately. Do not imply
+endorsement of changes by the original contributors.
+
+Public repositories
+
+Every hosted repository containing the covered work, including forks, mirrors
+and imports under a different name, must be publicly readable and downloadable
+without payment, invitation or approval while hosted. Do not make the repository
+private, including after forking or detaching it. Local working copies and
+personal backup archives are allowed. These exceptions do not allow a private
+hosted repository.
+
+Distribution
+
+Keep the covered work and modifications under these same terms. When you
+distribute a build, provide its recipients the corresponding source and build
+instructions under these terms with the build or via a working public link.
+Do not impose additional restrictions on the covered work.
+
+Other materials
+
+Third-party software, SDKs and assets retain their own licenses. This license
+does not grant rights to third-party products or trademarks. Never include
+private credentials, camera recordings or personal configurations in a fork.
+
+Warranty
+
+The covered work is provided as is, without warranty, including warranties of
+merchantability, fitness for a particular purpose or noninfringement. To the
+extent permitted by law, the copyright holders and contributors are not liable
+for damages arising from use or distribution of the covered work.

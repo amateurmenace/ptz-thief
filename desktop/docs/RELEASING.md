@@ -21,7 +21,7 @@ For a longer offline check on macOS after preparing the runtime, run the isolate
 
 On Windows x64 use the same first four commands, then run `npm run package:win`, `npm run smoke` and `npm run stage -- windows`. GitHub Actions can check both platforms. The optional compatibility and source refresh scripts require an adjacent engineering checkout. They are unnecessary for a clean desktop build.
 
-Review the allowlisted source in release/local-source-v0.9.1 and the checksummed installers under release/v0.9.1. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
+Review the allowlisted source in release/local-source-v0.9.2 and the checksummed installers under release/v0.9.2. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
 
 These preview builds use a Mac ad hoc seal and unsigned Windows Setup. Before a production release, test on clean hosts and off-air hardware. Sign nested Mac executables and bundles, notarize and staple the disk image. Sign Windows executables and the final installer with a trusted publisher certificate. Regenerate checksums after signing and verify the downloaded files.
 
@@ -50,3 +50,11 @@ open -n -W --stdout /dev/stdout --stderr /dev/stderr '/Applications/PTZ Thief.ap
 - Verify red focus peaking stays local. Check color undo, concurrent external edits, failed writes and interrupted batch resets on HDMI 6. Review exported logs for sensitive data.
 - Run fresh-install and upgrade tests on supported Mac and Windows hardware. Verify permissions, ATEM capabilities, settings migration and rollback with user presets intact. Sign and notarize Mac builds and sign Windows installers before public distribution.
 - Confirm license terms for the project and each redistributable. Validate any wired adapter separately before advertising support. Record real hardware and software versions with test results.
+
+## Transfer to a signing Mac and a Windows PC
+
+From the desktop folder after staging both previews, ZIP the matching local-source-vVERSION folder as release/PTZ-Thief-VERSION-source.zip, then run `python3 scripts/transfer/prepare.py`. The resulting transfer-vVERSION directory contains two independently checksummed kits and operator instructions. Transfer each whole ZIP to its target machine. Verify the SHA-256 of the ZIP against the original build Mac before opening. Each kit includes the matching source ZIP. Keep keys on the signing machines. Never distribute the transfer kits as public installers.
+
+The Mac command signs nested code before the main bundle. It permits JIT for Electron and restricts the third-party library exception to the two native Blackmagic helpers. A local ad hoc rehearsal uses `--rehearse` and discards the result. Only a real Developer ID, hardened runtime launch, Apple acceptance and a stapled distribution pass the Mac signing gate. See [Apple code signing](https://developer.apple.com/library/archive/technotes/tn2206/_index.html) and [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+
+On Windows use the included offline and separate hardware checks. Optional signing uses a Windows code signing identity from the current user certificate store and [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) with SHA-256 and timestamping. Test the signed installer, application and uninstaller on a clean PC. Do not publish a preview as a signed build.

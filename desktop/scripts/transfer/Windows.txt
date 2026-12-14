@@ -1,0 +1,36 @@
+PTZ THIEF   /   WINDOWS TEST
+
+1. Extract everything to a short writable path on the x64 Windows PC. Compare
+   the ZIP checksum with the original. Quit PTZ Thief on this PC.
+2. Double-click 1 - Offline test.cmd. This verifies the files and launches
+   a temporary rehearsal profile. A successful check writes Offline-result.txt.
+3. Run the included Setup.exe under local policy. It is an unsigned preview.
+   Open PTZ Thief. Use Guided setup to save a profile for this PC. Use its own
+   addresses, never the Mac's address. Leave Sony registrations unchanged.
+   If this PC cannot reach each device, keep the failed route in the report.
+4. Quit PTZ Thief on the PC. With the studio bridge disconnected and no other
+   controller using the rig, run 2 - Check hardware.cmd. The app reads the
+   saved network routes and asks the ATEM Mini Extreme ISO G2 about HDMI 6.
+   It does not start a movement session. This does not prove Sony control,
+   RavenEye motion, focus motion or physical stopping.
+5. Return Offline-result.txt and Hardware-result.txt to the build Mac.
+   If a script is blocked by local policy, ask your Windows administrator to
+   review and authorize it. Do not relax the machine's execution policy.
+
+OPTIONAL WINDOWS SIGNING
+
+Use a Windows code signing certificate in the current user's personal store
+and a Windows SDK command prompt with signtool.exe available. A Mac signing
+certificate cannot sign the Windows installer. Run 3 - Sign Windows.cmd if
+authorized to sign this version and contact DigiCert's timestamp service.
+Choose the public certificate thumbprint. The script makes a separate output
+folder, signs the app and uninstaller, then signs and verifies Setup. The
+original unsigned archive is unchanged. Check the installed signatures on a
+clean Windows PC, reinstall and uninstall, and verify profiles are preserved.
+Return only the signed installer and its checksum file. Include the matching
+source archive and license when distributing.
+
+Off-air hardware acceptance still requires a real Windows rig. Use a dedicated
+test registration, verify the local source path, confirm Stop with each drive,
+test Sony handoff, HDMI focus and supported webcam preview. Never have two
+bridges driving the rig at once.

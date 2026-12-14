@@ -1,6 +1,6 @@
 # PTZ Thief desktop
 
-The 0.9.1 engineering preview brings [Multi-rig](docs/MULTI-RIG.md), the Tool Suite, an exportable event log, focus peaking and [image controls](docs/BRIDGE.md#image-panel) into one app.
+The 0.9.2 engineering preview brings [Multi-rig](docs/MULTI-RIG.md), the Tool Suite, an exportable event log, focus peaking and [image controls](docs/BRIDGE.md#image-panel) into one app.
 
 [Installation](docs/INSTALL.md) · [Sony and ATEM setup](docs/CONTROLLER-ATEM.md) · [Studio](docs/BRIDGE.md) · [Companion](docs/COMPANION.md) · [Engine](docs/ENGINE.md) · [Build and test](docs/RELEASING.md)
 
@@ -21,3 +21,9 @@ Use **Recall lab** to compare a simulated fixed move with a tracked one. Enter r
 ![Synthetic preset transition in Recall lab](docs/recall-lab.png)
 
 [Studio operator guide](docs/BRIDGE.md) covers the preview, presets, stop and supervised recall checks. The third-party notices are included in packaged builds. The SDK sources retain their original Blackmagic licenses.
+
+## Credit and license
+
+Designed and developed by [Stephen Walter](https://weirdmachine.org/) with AI in 2026 at [Brookline Interactive Group](https://brooklineinteractive.org/).
+
+The [PTZ Thief Public Fork License](LICENSE) permits use and modification at no charge. Keep the original credit and make all hosted forks and mirrors public. Private local work and personal backups are allowed. Include the corresponding source when distributing builds. PTZ Thief is source-available. Third-party licenses remain in effect.

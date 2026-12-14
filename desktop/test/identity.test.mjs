@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { launcherIds } from '../scripts/build-id.mjs'
-import { onSubnet, issue, checkMacPath } from '../src/host/inspect.ts'
+import { onSubnet, issue, checkMacPath, windowsInspection, inspectReply } from '../src/host/inspect.ts'
 test('selects only two distinct LC_UUID fields in a universal launcher', () => {
   const buf = Buffer.alloc(176)
   buf.writeUInt32BE(0xcafebabe)
@@ -92,4 +92,15 @@ test('Mac retries are bounded, preserve the latest reason and never retry unrela
     async () => assert.fail('no delay on success'),
   )
   assert.equal(count, 1)
+})
+
+test('Windows hardware inspection is isolated, read-only and accepts only verified HDMI 6 capability replies', () => {
+  const cmd = windowsInspection('runtime', '192.0.2.6')
+  assert.match(cmd.file, /python\.exe$/)
+  assert.deepEqual(cmd.args.slice(-2), ['192.0.2.6', '--inspect'])
+  assert.throws(() => windowsInspection('runtime', '--command'))
+  for (const line of ['', 'READY 5', 'READY 6 AF\nEXTRA', 'READY 6 ADJUST'])
+    assert.throws(() => inspectReply(line))
+  assert.match(inspectReply('READY 6 AF CARD'), /one-push AF and manual color/)
+  assert.doesNotMatch(inspectReply('READY 6'), /auto white balance/)
 })

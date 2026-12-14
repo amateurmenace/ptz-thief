@@ -97,13 +97,15 @@ class LiveRecall(PositionRun):
             )
         super().__init__(c, rig)
         self.number = number
+        self.measure_clock = c.clock
+        self.receipt = getattr(c.presets, "last_recall", None)
         self.start_pose = self.base
         try:
             self.target = pose_for(shot)
         except KeyError as exc:
             raise Unavailable("Incomplete preset. Store a new position") from exc
-        if getattr(c.presets, "last_recall", None) is not None:
-            c.presets.last_recall.update(origin=self.base, target=self.target)
+        if self.receipt is not None:
+            self.receipt.update(origin=self.base, target=self.target)
         self.windows = recall_windows(self.base, self.target)
         self.checkpoint = self.base
         self.checkpoint_at = c.raven.link.axes.data[-1][0]
@@ -121,6 +123,13 @@ class LiveRecall(PositionRun):
         if problem := self.check(c):
             raise Unavailable(problem)
         c.raven.link.log("direct_start", number=number, origin=self.base, target=self.target, windows=self.windows)
+
+    def finish(self, reason):
+        if self.running and self.receipt is not None:
+            self.receipt["seconds"] = round(max(0, self.measure_clock() - self.start), 3)
+            if not self.passed:
+                self.receipt["error"] = str(reason)[:384]
+        super().finish(reason)
 
     def preset(self, c, action, n, selected):
         if selected and (action == "speed" or (n == self.number and action == "recall")):
@@ -233,6 +242,8 @@ class LiveRecall(PositionRun):
                 c.disarm("Final position could not be verified")
                 return
             c.raven.link.log("direct_complete", number=self.number, measured=pose)
+            if self.receipt is not None:
+                self.receipt["measured"] = pose
             self.passed = True
             c.presets.message = c.reason = f"Preset {self.number} reached · position verified"
             self.finish(c.reason)
@@ -395,6 +406,8 @@ class SmoothRecall(LiveRecall):
             self.ended = c.last_motion = now
             self.state = "verify"
             self.goal = "checking final readings"
+            if self.receipt is not None:
+                self.receipt["glide_seconds"] = round(now - self.sent, 3)
             r.link.log("glide_braked", seconds=now - self.sent, number=self.number)
 
     def pulse_axis(self, c, pose, direction):

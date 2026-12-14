@@ -1,6 +1,12 @@
-# PTZ Thief 0.9.1 · Camera side panel, longer recalls and live diagnostics
+# PTZ Thief 0.9.2 · Recall measurements and hardware testing
 
-Download **PTZ-Thief-0.9.1-macOS-universal.dmg** for Apple silicon or Intel Macs on macOS 14+, or **PTZ-Thief-0.9.1-Windows-x64-Setup.exe** for Windows 10/11 x64. The desktop installers include the engine, private Python runtime, ATEM SDK interface files and optional Companion module.
+Download **PTZ-Thief-0.9.2-macOS-universal.dmg** for Apple silicon or Intel Macs on macOS 14+, or **PTZ-Thief-0.9.2-Windows-x64-Setup.exe** for Windows 10/11 x64. The desktop installers include the engine, private Python runtime, ATEM SDK interface files and optional Companion module.
+
+Hardware watch in Diagnostics measures connected time, armed time, observation gaps and recall error while Studio is open. Export the log before quitting. New direct recalls report glide and verification times separately. On Mac, a visible Thunderbolt preview can compare the result to a saved snapshot. No motor correction is made from an image.
+
+The Windows guided check now reads the Mini Extreme ISO G2 model and HDMI 6 camera controls via the installed ATEM Switchers interface. Confirmation on physical Windows hardware is pending.
+
+The PTZ Thief Public Fork License requires attribution and public hosted repositories. Keep the source archive with the installer.
 
 Open Image on the Camera 6 preview to read exposure and color settings. Image opens beside the preview. Exposure sliders are visible together. Color can restore one or all of this session’s edits. The focus wheel has an optional red edge overlay. Thunderbolt offers one-shot exposure, movable spot and full-scene white balance estimation. HDMI 6 capability checks determine the controls shown.
 

@@ -54,10 +54,11 @@ for (const result of builds)
     if (name) packages.add(name)
   }
 let text =
+  (await read('LICENSE')) +
+  '\n\n' +
   'PTZ Thief   /   Third-party notices\n\nElectron includes Chromium. See LICENSES.chromium.html in the distribution for additional credits.\n'
 for (const name of [...packages].sort()) {
-  if (!pkg.devDependencies[name] && name !== 'scheduler')
-    throw Error('Review new runtime dependency ' + name)
+  if (!pkg.devDependencies[name] && name !== 'scheduler') throw Error('Review new runtime dependency ' + name)
   const base = 'node_modules/' + name
   const { version } = JSON.parse(await read(base + '/package.json'))
   text += '\n\n----- ' + name + ' ' + version + ' -----\n\n' + (await read(base + '/LICENSE'))

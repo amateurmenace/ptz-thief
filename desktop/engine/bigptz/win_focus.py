@@ -34,7 +34,7 @@ def bindings():
     return ids, slots
 
 
-def run(address):
+def run(address, *, inspect_only=False):
     import ctypes as c
 
     from bigptz.image_control import FIELDS, F, B, I as INT32_KIND, H, V, valid_read, valid_edit
@@ -152,6 +152,8 @@ def run(address):
         manual = supported(2, 0x63637331, 2, group=1) and read_pair() is not None
         print("READY 6" + (" AF" if af else "") + (" AWB" if wb else "")
               + (" CARD" if manual else ""), flush=True)
+        if inspect_only:
+            return
         for line in sys.stdin:
             if line.strip() == "IMAGE":
                 values = {k: v for k in FIELDS if (v := picture_field(k)) is not None}
@@ -190,4 +192,9 @@ def run(address):
 
 
 if __name__ == "__main__" and sys.platform == "win32":
-    run(sys.argv[1])
+    if len(sys.argv) == 2:
+        run(sys.argv[1])
+    elif len(sys.argv) == 3 and sys.argv[2] == "--inspect":
+        run(sys.argv[1], inspect_only=True)
+    else:
+        raise SystemExit(2)

@@ -95,6 +95,9 @@ export const bridgeFields = {
           number: n,
           origin: z.array(n).length(4).optional(),
           target: z.array(n).length(4).optional(),
+          measured: z.array(n).length(4).optional(),
+          seconds: n.nonnegative().optional(),
+          glide_seconds: n.nonnegative().optional(),
           error: text.optional(),
         })
         .nullish(),

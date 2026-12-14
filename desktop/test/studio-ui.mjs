@@ -222,6 +222,21 @@ try {
   await button('Rig clear · Arm').click()
   await text('Armed · 4:50').waitFor()
   const stopsBefore = hits.filter((x) => x.path === '/stop').length
+  s.snapshot_slots = [1, 2, 3]
+  const trial = { id: 6, number: 2, origin: [216, 66, 0, 1345], target: [5, -1, 0, 2959] }
+  s.presets.last_recall = trial
+  s.presets.moving_to = 2
+  await page.waitForTimeout(550)
+  s.presets.moving_to = null
+  s.presets.last_recall = { ...trial, measured: [4, -1, 0, 2959], glide_seconds: 9.04, seconds: 11.71 }
+  await page
+    .locator('.shot-evidence')
+    .getByText(/Last recall/)
+    .waitFor()
+  assert.match(await page.locator('.shot-evidence').innerText(), /-1\/0\/0\/0 counts/)
+  await page.locator('.shot-evidence span').waitFor()
+  assert.doesNotMatch(await page.locator('.shot-evidence span').innerText(), /unavailable/)
+  s.snapshot_slots = [1, 3]
   s.presets.last_recall = {
     id: 7,
     number: 2,
@@ -243,6 +258,9 @@ try {
   await page.getByText(/Exported \d+ events/).waitFor()
   const log = await readFile(resolve(home, 'test-diagnostics.txt'), 'utf8')
   assert.match(log, /WARN \| Recall .*Preset 2 .*Rejected \[address\] \[private\]/)
+  assert.match(log, /Reached 1 · interrupted or refused 1/)
+  assert.match(log, /glide 9.04 s · verified in 11.71 s/)
+  assert.match(log, /Thunderbolt .*Preset 2/)
   assert.match(log, /INFO \| Bridge .*Armed/)
   assert.doesNotMatch(log, /192\.0\.2\.42|private-test-value|data:image|127\.0\.0\.1/)
   await button('Resume').click()

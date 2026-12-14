@@ -80,6 +80,49 @@ export async function macAccess(root: string, key: RouteKey, ip: string) {
     await native(root, peer, 'check-path', port[key])
   })
 }
+export function windowsInspection(root: string, ip: string) {
+  return {
+    file: join(root, 'python.exe'),
+    args: [
+      '-I',
+      '-B',
+      '-S',
+      '-X',
+      'utf8',
+      join(root, 'engine', 'bigptz', 'win_focus.py'),
+      ipv4.parse(ip),
+      '--inspect',
+    ],
+  }
+}
+async function readWindows(root: string, ip: string) {
+  const { file, args } = windowsInspection(root, ip)
+  try {
+    const { stdout } = await promisify(execFile)(file, args, {
+      cwd: root,
+      env: { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR },
+      windowsHide: true,
+      timeout: 10000,
+      maxBuffer: 4096,
+    })
+    return stdout.trim()
+  } catch {
+    throw Error(
+      'Windows could not read HDMI 6. Check ATEM Switchers, the selected adapter and camera control.',
+    )
+  }
+}
+export function inspectReply(answer: string) {
+  if (!/^READY 6( AF)?( AWB)?( CARD)?$/.test(answer))
+    throw Error('No matching Mini Extreme ISO G2 with HDMI 6 focus was confirmed.')
+  return (
+    ' · Mini Extreme ISO G2 answered. HDMI 6 focus' +
+    (answer.includes(' AF') ? ' and one-push AF' : '') +
+    (answer.includes(' CARD') ? ' and manual color control' : '') +
+    (answer.includes(' AWB') ? ' and auto white balance' : '') +
+    ' available. Verify sharpness on the picture.'
+  )
+}
 export async function inspect(root: string, key: RouteKey, plan: Plan) {
   const peer = ipv4.parse(plan[routes[key].ip])
   const info = await adapters()
@@ -92,19 +135,13 @@ export async function inspect(root: string, key: RouteKey, plan: Plan) {
     )
   await macAccess(root, key, peer)
   const message = nic.device + ' · ' + nic.address + '/' + nic.prefix + ' → ' + peer
-  if (key !== 'atem' || process.platform !== 'darwin')
+  if (key !== 'atem' || !['darwin', 'win32'].includes(process.platform))
     return message + ' · Route checked. Device response still needs verification.'
   if (plan.atem_input !== 6) throw Error('Studio requires the Pocket 6K on HDMI 6.')
   if (!(await drivers(root)).atem) throw Error(issue(3))
   if ((await sourceFor(peer)) !== check.source) throw Error('ATEM route changed. Check again.')
-  const answer = await native(root, peer, 'inspect', '6')
-  if (!/^READY 6( AF)?( AWB)?( CARD)?$/.test(answer)) throw Error(issue(0))
-  return (
-    message +
-    ' · Mini Extreme ISO G2 answered. HDMI 6 focus' +
-    (answer.includes(' AF') ? ' and one-push AF' : '') +
-    (answer.includes(' CARD') ? ' and manual color control' : '') +
-    (answer.includes(' AWB') ? ' and auto white balance' : '') +
-    ' available. Verify sharpness on the picture.'
-  )
+  const answer =
+    process.platform === 'win32' ? await readWindows(root, peer) : await native(root, peer, 'inspect', '6')
+  if ((await sourceFor(peer)) !== check.source) throw Error('ATEM route changed during verification.')
+  return message + inspectReply(answer)
 }

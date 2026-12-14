@@ -166,6 +166,10 @@ for (const [key, [suffix, path]] of Object.entries(packages)) {
   await add(name, buf)
   console.log('Checked package', name)
 }
+const terms = await plain('LICENSE')
+assert(terms.equals(await plain('../LICENSE')), 'Mismatched project licenses')
+assert(notices.includes(terms.toString()), 'Missing project license')
+await add('LICENSE.txt', terms)
 await add('THIRD-PARTY-NOTICES.txt', Buffer.from(notices))
 await add(moduleFile, companion)
 for (const doc of [
@@ -194,6 +198,7 @@ if (target === 'all') {
     '.gitignore',
     '.gitattributes',
     'README.md',
+    'LICENSE',
     'package-lock.json',
     'package.json',
     'tsconfig.json',
@@ -289,6 +294,9 @@ if (target === 'all') {
     'src/ui/FocusWheel.tsx',
     'src/ui/FocusAssist.tsx',
     'src/ui/Journal.tsx',
+    'src/core/shift.ts',
+    'src/ui/ShotCheck.tsx',
+    'test/shift.test.ts',
     'src/ui/ImagePanel.tsx',
     'src/ui/Scene.ts',
     'src/ui/Workspace.tsx',
@@ -311,6 +319,11 @@ if (target === 'all') {
     'scripts/compat.mjs',
     'scripts/package.mjs',
     'scripts/build-id.mjs',
+    'scripts/transfer/Sign.command',
+    'scripts/transfer/Windows.ps1',
+    'scripts/transfer/prepare.py',
+    'scripts/transfer/Mac.txt',
+    'scripts/transfer/Windows.txt',
     'scripts/rig-art.mjs',
     'scripts/icons.mjs',
     'scripts/installer.nsi',
@@ -337,9 +350,10 @@ if (target === 'all') {
   await mkdir(join(source, '.github/workflows'), { recursive: true })
   check(workflow, await plain('../' + workflow))
   await copyFile('../' + workflow, join(source, workflow))
+  await copyFile('LICENSE', join(source, 'LICENSE'))
   await writeFile(
     join(source, 'README.md'),
-    '# PTZ Thief\n\nIntegrated desktop camera control for macOS and Windows. See the [installation guide](desktop/docs/INSTALL.md) and [project documentation](desktop/README.md).\n',
+    '# PTZ Thief\n\nDesigned and developed by [Stephen Walter](https://weirdmachine.org/) with AI in 2026 at [Brookline Interactive Group](https://brooklineinteractive.org/). [License](LICENSE) requires credit and public hosted repositories.\n\nIntegrated desktop camera control for macOS and Windows. See the [installation guide](desktop/docs/INSTALL.md) and [project documentation](desktop/README.md).\n',
   )
   console.log('Standalone source prepared:', (await readdir(source, { recursive: true })).length, 'entries')
 }

@@ -786,6 +786,7 @@ def coordinated(number, seconds=None, interrupt=None, scale=1.0, report_phase=70
                 s.dispatch(f'/presets/{number}/recall',{})
             assert c.testing, (c.reason,c.presets.message)
             assert c.run.windows==(3 if long else 1)
+            assert tuple(c.presets.last_recall["target"]) == dst
             expected=c.run.curve.duration if long else (seconds or 4.92)
             overlap=0
             targets=[]
@@ -818,9 +819,13 @@ def coordinated(number, seconds=None, interrupt=None, scale=1.0, report_phase=70
             assert not c.active and not s.transport.stick and not s.transport.zoom_direction
             assert s.transport.zoom_schedule is None and not focus.commands
             if interrupt:
+                assert c.presets.last_recall.get('error') and 'measured' not in c.presets.last_recall
                 assert not c.run.passed and (not c.armed or interrupt=='reverse'), c.reason
                 return
             assert c.run.passed and c.armed,(c.reason, c.run.state, c.run.after, h.at(now),raw)
+            receipt = c.presets.last_recall
+            assert tuple(receipt['measured']) == c.run.after
+            assert receipt['seconds'] >= receipt['glide_seconds'] > 0
             moving=c.run.ended-c.run.sent
             assert overlap>200 and targets and c.run.segments==1
             assert abs(moving-expected)<.2,(moving,seconds)

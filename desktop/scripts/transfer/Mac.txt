@@ -1,0 +1,28 @@
+PTZ THIEF   /   MAC SIGNING
+
+Use the Mac that already has your Developer ID Application identity. Keep the
+private key on that Mac. This workflow works on a copy and never opens the
+studio bridge. A local signature check runs against synthetic equipment.
+
+1. Extract this archive to a writable folder. Compare the ZIP checksum with
+   the original on the build Mac. Open Sign.command in that folder. If macOS
+   blocks it, follow your organization's software review procedure.
+2. Copy the 40-character identity hash shown next to your Developer ID
+   Application certificate into the prompt. Press Return. Signing uses your
+   keychain and Apple's timestamp service. An Apple Development certificate
+   cannot replace Developer ID Application for this distribution.
+3. Enter an existing notarytool keychain profile name. Review the disk image
+   path. Type SUBMIT only when ready to send this build to Apple. Pressing
+   Return without the profile ends after local signing. No upload is automatic.
+4. Wait for "Notarized and verified". Copy the DMG and SHA256SUMS.txt from
+   the new Signed folder back to the build Mac. Keep the notarization result
+   private. If signing or notarization fails, keep the preview local and
+   return the error text without credentials.
+
+Requires Apple Command Line Tools with notarytool and stapler. For credential
+setup use Apple's guidance on the signing Mac.
+https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution
+
+Before distribution, test the signed disk image on a clean Mac and check
+Local Network, Thunderbolt or webcam permission, HDMI 6 focus and stop off air.
+Distribute the matching source ZIP and license with the build.
