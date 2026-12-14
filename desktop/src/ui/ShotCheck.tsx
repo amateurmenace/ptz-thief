@@ -48,14 +48,15 @@ export function ShotCheck({ s, live }: { s: Status; live: boolean }) {
       return
     }
     if (tracking.current !== current || !complete || rec.error) return
-    tracking.current = undefined
     if (!live || busy || document.hidden) {
+      tracking.current = undefined
       set('Picture check unavailable')
       return
     }
     let cancelled = false
     function show(text: string, warning = false) {
       if (cancelled) return
+      tracking.current = undefined
       set(text)
       record('Thunderbolt', 'Preset ' + rec!.number + ' · ' + text, warning)
     }

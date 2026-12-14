@@ -80,7 +80,7 @@ export function useJournal(feed: Frame, desk: DeskState | null | undefined, erro
     }
     const s = feed.status
     if (!s) {
-      change('Bridge', feed.lostArmed ? 'Contact lost while armed' : feed.error, true)
+      change('Bridge', feed.lostArmed ? 'Contact lost · last confirmed state armed' : feed.error, true)
       return
     }
     change('Bridge', s.mode + ' · ' + (s.armed ? 'Armed' : 'Controls off'))
@@ -126,9 +126,13 @@ export function useJournal(feed: Frame, desk: DeskState | null | undefined, erro
     const counts = r?.counts
     change('Transport', counts?.send_errors ? 'Send errors ' + counts.send_errors : null, true)
     change('Recovery', counts?.tx_gap_cleared ? 'Recovered gaps ' + counts.tx_gap_cleared : null)
+    change('VISCA', a?.malformed ? 'Malformed ' + a.malformed : null, true)
+    const unknown = a?.last_unsupported
     change(
-      'VISCA',
-      a?.malformed || a?.unsupported ? 'Malformed ' + a.malformed + ' · unsupported ' + a.unsupported : null,
+      'Sony inquiry',
+      a?.unsupported
+        ? 'Unsupported payload ' + (unknown && /^[0-9a-f]{2,48}$/i.test(unknown) ? unknown : 'received')
+        : null,
       true,
     )
     if (Date.now() - last.current >= (p?.moving_to ? 1000 : 10000)) {
@@ -138,7 +142,7 @@ export function useJournal(feed: Frame, desk: DeskState | null | undefined, erro
         r?.traffic_age_ms != null ? 'RX age ' + Math.round(r.traffic_age_ms) + ' ms' : '',
         r?.axis_report_raw ? 'Axes ' + r.axis_report_raw.join('/') : '',
         r?.zoom_raw != null ? 'Zoom ' + r.zoom_raw : '',
-        a ? 'VISCA ' + a.valid_envelopes : '',
+        a ? 'VISCA ' + a.valid_envelopes + ' · unsupported ' + a.unsupported : '',
       ].filter(Boolean)
       record('Sample', data.join(' · '))
     }

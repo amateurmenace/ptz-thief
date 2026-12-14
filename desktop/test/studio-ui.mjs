@@ -226,7 +226,10 @@ try {
   const trial = { id: 6, number: 2, origin: [216, 66, 0, 1345], target: [5, -1, 0, 2959] }
   s.presets.last_recall = trial
   s.presets.moving_to = 2
-  await page.waitForTimeout(550)
+  await page
+    .locator('.bridge-status')
+    .getByText(/Moving to shot 02/)
+    .waitFor()
   s.presets.moving_to = null
   s.presets.last_recall = { ...trial, measured: [4, -1, 0, 2959], glide_seconds: 9.04, seconds: 11.71 }
   await page

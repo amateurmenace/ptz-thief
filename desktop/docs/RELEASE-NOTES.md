@@ -1,6 +1,8 @@
-# PTZ Thief 0.9.2 · Recall measurements and hardware testing
+# PTZ Thief 0.9.3 · Recall measurements and hardware testing
 
-Download **PTZ-Thief-0.9.2-macOS-universal.dmg** for Apple silicon or Intel Macs on macOS 14+, or **PTZ-Thief-0.9.2-Windows-x64-Setup.exe** for Windows 10/11 x64. The desktop installers include the engine, private Python runtime, ATEM SDK interface files and optional Companion module.
+Download **PTZ-Thief-0.9.3-macOS-universal.dmg** for Apple silicon or Intel Macs on macOS 14+, or **PTZ-Thief-0.9.3-Windows-x64-Setup.exe** for Windows 10/11 x64. The desktop installers include the engine, private Python runtime, ATEM SDK interface files and optional Companion module.
+
+After an interrupted internal bridge, choose Reconnect disarmed to close the failed session and run the normal checks again. No movement is resumed. Logs now use the last confirmed arm state, preserve bridge error messages, and group repetitive Sony inquiry warnings. On Mac a transient permission check can recover on a third read-only attempt.
 
 Hardware watch in Diagnostics measures connected time, armed time, observation gaps and recall error while Studio is open. Export the log before quitting. New direct recalls report glide and verification times separately. On Mac, a visible Thunderbolt preview can compare the result to a saved snapshot. No motor correction is made from an image.
 

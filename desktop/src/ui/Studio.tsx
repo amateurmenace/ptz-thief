@@ -968,6 +968,7 @@ function hint(s: Status, owned: boolean) {
 type Approval = { c: Command; stamp: string; text: string; title: string }
 export function Studio({
   leave,
+  retry,
   internal = false,
   visible,
   publish,
@@ -975,6 +976,7 @@ export function Studio({
   lens,
   response,
 }: {
+  retry: () => Promise<void>
   internal?: boolean
   leave: (error?: string) => void
   visible: boolean
@@ -1001,10 +1003,15 @@ export function Studio({
   useEffect(() => {
     if (error) record('Control', error, true)
   }, [error])
+  const lastConfirmedArm = useRef(false)
+  useEffect(() => {
+    if (frame?.warning) record('Bridge warning', frame.warning, true)
+  }, [frame?.warning])
   const owned = frame?.owned ?? false
   const stamp = frame?.stamp || ''
   useEffect(() => {
     const snap = frame?.sample
+    if (s) lastConfirmedArm.current = s.armed
     publish({
       source: 'bridge',
       status: s ?? null,
@@ -1012,7 +1019,7 @@ export function Studio({
       at: snap && 'at' in snap ? snap.at : 0,
       ms: snap && 'ms' in snap ? snap.ms : null,
       error: snap && 'error' in snap ? snap.error : null,
-      lostArmed: !!frame?.warning && !s,
+      lostArmed: !s && lastConfirmedArm.current,
     })
   }, [frame, s, history, publish])
   useEffect(() => {
@@ -1284,9 +1291,21 @@ export function Studio({
               : frame?.sample && 'error' in frame.sample && frame.sample.error === 'invalid'
                 ? 'Unexpected status. Check that the bridge and app versions match.'
                 : internal
-                  ? 'Waiting for the built-in engine. If the connection was lost, check that movement stopped, disconnect and review Setup check.'
+                  ? 'If contact was lost, check the physical stop and release the controls. Reconnect starts a fresh session with controls off.'
                   : 'Waiting for a compatible Sony performance bridge on this computer. Keep the existing bridge running. Verify the camera in person if the signal was lost.'}
           </p>
+          {internal && !s && !!frame?.warning && (
+            <button
+              className="primary"
+              disabled={ending || busy}
+              onClick={() => {
+                end(true)
+                void retry().finally(() => end(false))
+              }}
+            >
+              {ending ? 'Checking…' : 'Reconnect disarmed'}
+            </button>
+          )}
           <p>Open Diagnostics for details. Disconnect before starting Rehearsal.</p>
         </section>
       ) : (

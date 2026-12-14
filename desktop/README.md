@@ -1,6 +1,6 @@
 # PTZ Thief desktop
 
-The 0.9.2 engineering preview brings [Multi-rig](docs/MULTI-RIG.md), the Tool Suite, an exportable event log, focus peaking and [image controls](docs/BRIDGE.md#image-panel) into one app.
+The 0.9.3 engineering preview brings [Multi-rig](docs/MULTI-RIG.md), the Tool Suite, an exportable event log, focus peaking and [image controls](docs/BRIDGE.md#image-panel) into one app.
 
 [Installation](docs/INSTALL.md) · [Sony and ATEM setup](docs/CONTROLLER-ATEM.md) · [Studio](docs/BRIDGE.md) · [Companion](docs/COMPANION.md) · [Engine](docs/ENGINE.md) · [Build and test](docs/RELEASING.md)
 

@@ -46,7 +46,7 @@ test('permission diagnostics and route checks keep device failures distinct', ()
   assert.ok(!onSubnet({ ...eth, prefix: '24' }, '198.51.100.110'))
 })
 
-test('a transient Local Network denial or missing path can recover on one fresh check', async () => {
+test('a transient Local Network denial or missing path can recover on a fresh check', async () => {
   for (const code of [20, 21]) {
     const calls = []
     await checkMacPath(
@@ -64,9 +64,9 @@ test('a transient Local Network denial or missing path can recover on one fresh 
 })
 test('Mac retries are bounded, preserve the latest reason and never retry unrelated failures', async () => {
   for (const [codes, match] of [
-    [[20, 20], /ATEM.*already allowed/],
-    [[20, 21], /ATEM.*path is still unavailable/],
-    [[21, 20], /ATEM.*Privacy & Security/],
+    [[20, 20, 20], /ATEM.*already allowed/],
+    [[20, 20, 21], /ATEM.*path is still unavailable/],
+    [[21, 21, 20], /ATEM.*Privacy & Security/],
     [['ENOENT'], /installed app/],
     [[4], /installed app/],
   ]) {

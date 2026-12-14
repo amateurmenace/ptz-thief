@@ -44,9 +44,9 @@ const port = { sony: '52381', raveneye: '9005', atem: '9910' }
 export async function checkMacPath(
   key: RouteKey,
   probe: () => Promise<void>,
-  delay: () => Promise<void> = () => pause(400),
+  delay: () => Promise<void> = () => pause(900),
 ) {
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       await probe()
       return
@@ -54,7 +54,7 @@ export async function checkMacPath(
       const code = Number((e as NodeJS.ErrnoException)?.code)
       if (code !== 20 && code !== 21)
         throw Error(routes[key].name + ' · Could not run the local network check. Verify the installed app.')
-      if (attempt === 1) throw Error(routes[key].name + ' · ' + issue(code))
+      if (attempt === 2) throw Error(routes[key].name + ' · ' + issue(code))
       await delay()
     }
   }

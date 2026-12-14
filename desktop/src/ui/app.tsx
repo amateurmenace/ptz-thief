@@ -62,10 +62,28 @@ function App({ version, preview }: { version: string; preview: boolean }) {
   const [studio, link] = useState(false)
   const attaching = useRef(false)
   const [internal, setInternal] = useState(false)
-  async function attach() {
-    if (attaching.current || locked || edited) return
+  const [sessionNumber, bumpSession] = useState(0)
+  async function attach(restart = false) {
+    if (
+      attaching.current ||
+      (locked && !restart) ||
+      edited ||
+      (restart && (!studio || !internal || !!current.status))
+    )
+      return
     attaching.current = true
     try {
+      if (restart) {
+        const closed = await window.ptz.detach()
+        link(false)
+        lock(false)
+        publish(blank)
+        if (closed.error) {
+          say(closed.error)
+          return
+        }
+        bumpSession((n) => n + 1)
+      }
       const result = await window.ptz.integrate()
       if (result && result !== 'joined') {
         say(result)
@@ -273,6 +291,8 @@ function App({ version, preview }: { version: string; preview: boolean }) {
         <div hidden={!local} className="session-page">
           {studio ? (
             <Studio
+              key={sessionNumber}
+              retry={() => attach(true)}
               internal={internal}
               visible={local && !popup}
               publish={publish}

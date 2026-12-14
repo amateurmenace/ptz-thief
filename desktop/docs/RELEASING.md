@@ -21,7 +21,7 @@ For a longer offline check on macOS after preparing the runtime, run the isolate
 
 On Windows x64 use the same first four commands, then run `npm run package:win`, `npm run smoke` and `npm run stage -- windows`. GitHub Actions can check both platforms. The optional compatibility and source refresh scripts require an adjacent engineering checkout. They are unnecessary for a clean desktop build.
 
-Review the allowlisted source in release/local-source-v0.9.2 and the checksummed installers under release/v0.9.2. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
+Review the allowlisted source in release/local-source-v0.9.3 and the checksummed installers under release/v0.9.3. Stage compares embedded modules, the SDK, Companion archive and application assets. Inspect screenshots for private data. Keep profiles, credential material, local evidence, captures and signing tools out of the repository.
 
 These preview builds use a Mac ad hoc seal and unsigned Windows Setup. Before a production release, test on clean hosts and off-air hardware. Sign nested Mac executables and bundles, notarize and staple the disk image. Sign Windows executables and the final installer with a trusted publisher certificate. Regenerate checksums after signing and verify the downloaded files.
 
@@ -35,7 +35,7 @@ The Universal launcher ships with two Electron build UUIDs shared by unrelated p
 
 On macOS, keep one installed copy for day-to-day use. Store earlier releases as disk images instead of launching several extracted bundles with the same name. Apple describes [why multiple versions can confuse Local Network settings](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) and [why ad hoc code identities change across builds](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). Fresh build UUIDs cannot supply a stable signing identity.
 
-The native UDP check waits up to three seconds for a path, including during a permission prompt. The desktop retries that read-only check once for a denied or unavailable path. Before starting the built-in bridge, it revalidates routes and the relay. Never retry camera commands, change privacy preferences, reuse another executable's UUID or disable network protections as part of a diagnostic.
+The native UDP check waits up to three seconds for a path, including during a permission prompt. The desktop retries that read-only check up to twice for a denied or unavailable path. Before starting the built-in bridge, it revalidates routes and the relay. Never retry camera commands, change privacy preferences, reuse another executable's UUID or disable network protections as part of a diagnostic.
 
 For attended verification, quit PTZ Thief and other bridge sessions. With a saved Studio profile on a Mac, run the following command against an installed copy. It checks only the selected rig's paths and reads HDMI 6 capabilities. A first permission prompt can interrupt the check. Allow PTZ Thief, then repeat. The output contains local addresses and should stay private.
 
